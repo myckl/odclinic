@@ -20,9 +20,10 @@ pub mod transport;
 pub mod treatment_plan;
 
 pub use clinical::{
-    appointment_change_note, is_waitlist, parse_appointment_datetime, parse_appointment_length,
-    patient_change_note, pattern_for_length, restore_appointment, schedule_from_waitlist,
-    waitlist_appointments, waitlist_status_definitions, waitlist_status_name,
+    appointment_change_note, appointment_procedures, is_waitlist, parse_appointment_datetime,
+    parse_appointment_length, patient_change_note, pattern_for_length, restore_appointment,
+    schedule_from_waitlist, validate_procedure, waitlist_appointments,
+    waitlist_status_definitions, waitlist_status_name,
 };
 pub use definitions::{
     compact_definition_orders, compact_display_field_orders, display_fields_for,

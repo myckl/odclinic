@@ -1941,6 +1941,13 @@ struct OdApp {
     proc_fee_text: String,
     proc_tooth_text: String,
     proc_units_text: String,
+    proc_status: ProcedureStatus,
+    proc_surf_text: String,
+    proc_range_text: String,
+    proc_medical_text: String,
+    proc_snomed_text: String,
+    // Pending procedure deletion confirmation (Chart).
+    proc_delete_num: Option<Id>,
 
     // Append-only OD procnote rows shown in the registry Clinical tab.
     proc_notes: Vec<ProcNote>,
@@ -2328,6 +2335,12 @@ impl OdApp {
             proc_fee_text: String::new(),
             proc_tooth_text: String::new(),
             proc_units_text: "1".into(),
+            proc_status: ProcedureStatus::TreatmentPlanned,
+            proc_surf_text: String::new(),
+            proc_range_text: String::new(),
+            proc_medical_text: String::new(),
+            proc_snomed_text: String::new(),
+            proc_delete_num: None,
             proc_notes: Vec::new(),
             proc_note_open: false,
             proc_note_proc_num: 0,
@@ -3301,6 +3314,7 @@ impl OdApp {
         self.discount_plan_window(&ctx);
         self.discount_sub_window(&ctx);
         self.procedure_window(&ctx);
+        self.proc_delete_confirm_window(&ctx);
         self.treat_plan_window(&ctx);
         self.treat_plan_line_window(&ctx);
         self.send_message_window(&ctx);
@@ -6594,27 +6608,56 @@ impl OdApp {
 
         ui.strong("Procedure history");
         let show_actions = self.features.enabled(FeatureKey::ProcedureCompletion);
+        let show_edit = self.features.enabled(FeatureKey::ProcedureEdit);
+        let codes = self.store.list_procedure_codes().unwrap_or_default();
+        let code_by_num: std::collections::HashMap<Id, &ProcedureCode> =
+            codes.iter().map(|c| (c.code_num, c)).collect();
+        let num_action_cols = if show_actions { 1 } else { 0 }
+            + if show_edit { 2 } else { 0 };
         egui::Grid::new("chart_procedures")
-            .num_columns(if show_actions { 6 } else { 5 })
+            .num_columns(6 + num_action_cols)
             .striped(true)
             .show(ui, |ui| {
                 ui.strong("Date");
-                ui.strong("Code");
+                ui.strong("CDT code");
+                ui.strong("Description");
                 ui.strong("Tooth");
+                ui.strong("Surfaces");
+                ui.strong("Range");
                 ui.strong("Status");
                 ui.strong("Fee");
                 if show_actions {
-                    ui.strong("Action");
+                    ui.strong("Complete");
+                }
+                if show_edit {
+                    ui.strong("Edit");
+                    ui.strong("Delete");
                 }
                 ui.end_row();
                 for proc in &procedures {
+                    let code_label = code_by_num
+                        .get(&proc.code_num)
+                        .map(|c| format!("{} — {}", c.code, c.code_name))
+                        .unwrap_or_else(|| format!("#{}", proc.code_num));
                     ui.label(proc.proc_date.to_string());
-                    ui.label(proc.code_num.to_string());
+                    ui.label(code_label);
                     ui.label(&proc.tooth_num);
+                    if proc.surf.is_empty() {
+                        ui.label("—");
+                    } else {
+                        ui.label(&proc.surf);
+                    }
+                    if proc.tooth_range.is_empty() {
+                        ui.label("—");
+                    } else {
+                        ui.label(&proc.tooth_range);
+                    }
                     ui.label(proc.proc_status.label());
                     ui.label(format!("{:.2}", proc.fee));
                     if show_actions {
-                        if ui.button("Complete").clicked() {
+                        if proc.proc_status != ProcedureStatus::Complete
+                            && ui.button("Complete").clicked()
+                        {
                             let pat_num = proc.pat_num;
                             if self.complete_procedure(proc)
                                 && self.features.enabled(FeatureKey::A5Invoice)
@@ -6623,6 +6666,19 @@ impl OdApp {
                                 self.open_registry(pat_num);
                                 self.registry_tab = RegistryTab::Invoice;
                             }
+                        }
+                    }
+                    if show_edit {
+                        let editable = matches!(
+                            proc.proc_status,
+                            ProcedureStatus::TreatmentPlanned
+                                | ProcedureStatus::TreatmentPlannedInactive
+                        );
+                        if ui.button("Edit").clicked() && editable {
+                            self.open_edit_procedure(proc);
+                        }
+                        if ui.button("Delete").clicked() && editable {
+                            self.proc_delete_num = Some(proc.proc_num);
                         }
                     }
                     ui.end_row();
@@ -6705,11 +6761,32 @@ impl OdApp {
         self.proc_fee_text = format!("{:.2}", first.fee);
         self.proc_tooth_text = self.selected_tooth.clone().unwrap_or_default();
         self.proc_units_text = "1".into();
+        self.proc_status = ProcedureStatus::TreatmentPlanned;
+        self.proc_surf_text = String::new();
+        self.proc_range_text = String::new();
+        self.proc_medical_text = String::new();
+        self.proc_snomed_text = String::new();
+        self.proc_edit_open = true;
+    }
+
+    /// Populate the procedure edit form from an existing procedure and open it.
+    fn open_edit_procedure(&mut self, proc: &Procedure) {
+        self.proc_edit = Some(proc.clone());
+        self.proc_date_text = proc.proc_date.format("%Y-%m-%d").to_string();
+        self.proc_code_num = proc.code_num;
+        self.proc_fee_text = format!("{:.2}", proc.fee);
+        self.proc_tooth_text = proc.tooth_num.clone();
+        self.proc_units_text = proc.unit_qty.to_string();
+        self.proc_status = proc.proc_status;
+        self.proc_surf_text = proc.surf.clone();
+        self.proc_range_text = proc.tooth_range.clone();
+        self.proc_medical_text = proc.medical_code.clone();
+        self.proc_snomed_text = proc.snomed_body_site.clone();
         self.proc_edit_open = true;
     }
 
     fn procedure_window(&mut self, ctx: &egui::Context) {
-        let Some(mut proc) = self.proc_edit.take() else {
+        let Some(proc) = self.proc_edit.take() else {
             return;
         };
         let codes = self.store.list_procedure_codes().unwrap_or_default();
@@ -6718,62 +6795,166 @@ impl OdApp {
             .find(|c| c.code_num == self.proc_code_num)
             .map(|c| c.code.clone())
             .unwrap_or_else(|| "(select)".into());
+        let is_edit = proc.proc_num != 0;
+        let editable = self.features.enabled(FeatureKey::ProcedureEdit)
+            && matches!(
+                proc.proc_status,
+                ProcedureStatus::TreatmentPlanned | ProcedureStatus::TreatmentPlannedInactive
+            );
         let mut save = false;
         let mut cancel = false;
-        theme::AppWindow::new("Procedure — New")
-            .open(&mut self.proc_edit_open)
-            .resizable(true)
-            .default_width(420.0)
-            .show(ctx, |ui| {
+        let mut delete = false;
+        let mut set_complete = false;
+        theme::AppWindow::new(if is_edit {
+            "Procedure — Edit"
+        } else {
+            "Procedure — New"
+        })
+        .open(&mut self.proc_edit_open)
+        .resizable(true)
+        .default_width(460.0)
+        .show(ctx, |ui| {
+            if is_edit {
+                ui.label(
+                    "Edit the procedure's chart-owned fields. Completed procedures cannot be changed here; open them in Open Dental.",
+                );
+            } else {
                 ui.label("Creates a planned procedure. Complete it from the Chart grid to apply discount-plan pricing.");
-                ui.horizontal(|ui| {
-                    ui.label("Date  ");
-                    ui.add(egui::TextEdit::singleline(&mut self.proc_date_text).hint_text("YYYY-MM-DD"));
+            }
+            ui.horizontal(|ui| {
+                ui.label("Date  ");
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.proc_date_text)
+                        .hint_text("YYYY-MM-DD"),
+                );
+            });
+            egui::ComboBox::from_label("Code")
+                .selected_text(selected.clone())
+                .show_ui(ui, |ui| {
+                    for code in &codes {
+                        let text = format!("{} — {}", code.code, code.code_name);
+                        ui.selectable_value(&mut self.proc_code_num, code.code_num, text);
+                    }
                 });
-                egui::ComboBox::from_label("Code")
-                    .selected_text(selected.clone())
+            if editable {
+                egui::ComboBox::from_id_salt("proc_status_edit")
+                    .selected_text(proc.proc_status.label())
                     .show_ui(ui, |ui| {
-                        for code in &codes {
-                            let text = format!("{} — {}", code.code, code.code_name);
-                            ui.selectable_value(&mut self.proc_code_num, code.code_num, text);
+                        for status in ProcedureStatus::ALL {
+                            if matches!(status, ProcedureStatus::Complete | ProcedureStatus::Deleted)
+                            {
+                                continue;
+                            }
+                            ui.selectable_value(
+                                &mut self.proc_status,
+                                status,
+                                status.label(),
+                            );
                         }
                     });
-                ui.horizontal(|ui| {
-                    ui.label("Fee   ");
-                    ui.text_edit_singleline(&mut self.proc_fee_text);
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Tooth ");
-                    ui.text_edit_singleline(&mut self.proc_tooth_text);
-                });
-                ui.horizontal(|ui| {
-                    ui.label("Units ");
-                    ui.text_edit_singleline(&mut self.proc_units_text);
-                });
-                ui.label("OD quantity = BaseUnits + UnitQty, never less than 1.");
-                ui.separator();
-                ui.horizontal(|ui| {
-                    save = ui.button("Save").clicked();
-                    cancel = ui.button("Cancel").clicked();
-                });
+            }
+            ui.horizontal(|ui| {
+                ui.label("Fee   ");
+                ui.text_edit_singleline(&mut self.proc_fee_text);
             });
+            ui.horizontal(|ui| {
+                ui.label("Tooth ");
+                ui.text_edit_singleline(&mut self.proc_tooth_text);
+            });
+            ui.horizontal(|ui| {
+                ui.label("Units ");
+                ui.text_edit_singleline(&mut self.proc_units_text);
+            });
+            if editable {
+                ui.horizontal(|ui| {
+                    ui.label("Surfaces ");
+                    ui.text_edit_singleline(&mut self.proc_surf_text);
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Tooth range ");
+                    ui.text_edit_singleline(&mut self.proc_range_text);
+                });
+                ui.horizontal(|ui| {
+                    ui.label("Medical code ");
+                    ui.text_edit_singleline(&mut self.proc_medical_text);
+                });
+                ui.horizontal(|ui| {
+                    ui.label("SNOMED site ");
+                    ui.text_edit_singleline(&mut self.proc_snomed_text);
+                });
+            }
+            ui.label("OD quantity = BaseUnits + UnitQty, never less than 1.");
+            ui.separator();
+            ui.horizontal(|ui| {
+                save = ui.button("Save").clicked();
+                cancel = ui.button("Cancel").clicked();
+                if editable && is_edit {
+                    delete = ui.button("Delete").clicked();
+                }
+                if !is_edit || proc.proc_status != ProcedureStatus::Complete {
+                    set_complete = ui.button("Set Complete").clicked();
+                }
+            });
+        });
         if save {
-            proc.proc_date = NaiveDate::parse_from_str(&self.proc_date_text, "%Y-%m-%d")
-                .unwrap_or(proc.proc_date);
-            proc.code_num = self.proc_code_num;
-            proc.fee = self.proc_fee_text.parse().unwrap_or(0.0);
-            proc.unit_qty = self.proc_units_text.parse().unwrap_or(1.0);
-            proc.tooth_num = self.proc_tooth_text.clone();
-            let pat_num = proc.pat_num;
-            match self.store.insert_procedure(&proc) {
-                Ok(num) => {
-                    self.audit_if(
-                        FeatureKey::AuditBillingChanges,
-                        Permission::CHART_MODULE,
-                        pat_num,
-                        format!("Procedure {num} created ({})", proc.code_num),
-                    );
-                    self.notice = Some(format!("Procedure {num} created"));
+            let edit_proc = Procedure {
+                proc_num: proc.proc_num,
+                pat_num: proc.pat_num,
+                code_num: self.proc_code_num,
+                apt_num: proc.apt_num,
+                proc_date: NaiveDate::parse_from_str(&self.proc_date_text, "%Y-%m-%d")
+                    .unwrap_or(proc.proc_date),
+                date_complete: proc.date_complete,
+                proc_status: if editable {
+                    self.proc_status
+                } else {
+                    proc.proc_status
+                },
+                tooth_num: self.proc_tooth_text.clone(),
+                provider_num: proc.provider_num,
+                fee: self.proc_fee_text.parse().unwrap_or(0.0),
+                unit_qty: self.proc_units_text.parse().unwrap_or(1.0),
+                base_units: proc.base_units,
+                surf: self.proc_surf_text.clone(),
+                tooth_range: self.proc_range_text.clone(),
+                medical_code: self.proc_medical_text.clone(),
+                snomed_body_site: self.proc_snomed_text.clone(),
+                description_override: proc.description_override,
+            };
+            if let Err(err) = od_core::clinical::validate_procedure(&edit_proc) {
+                self.error = Some(err);
+                self.proc_edit = Some(edit_proc);
+                self.proc_edit_open = true;
+                return;
+            }
+            let pat_num = edit_proc.pat_num;
+            let result = if is_edit {
+                self.store.upsert_procedure(&edit_proc).map(|_| edit_proc.proc_num)
+            } else {
+                self.store.insert_procedure(&edit_proc)
+            };
+            match result {
+                Ok(new_num) => {
+                    if is_edit {
+                        self.audit_if(
+                            FeatureKey::AuditBillingChanges,
+                            Permission::CHART_MODULE,
+                            pat_num,
+                            format!(
+                                "Procedure {} edited ({})",
+                                edit_proc.proc_num, edit_proc.code_num
+                            ),
+                        );
+                        self.notice = Some(format!("Procedure {} saved", edit_proc.proc_num));
+                    } else {
+                        self.audit_if(
+                            FeatureKey::AuditBillingChanges,
+                            Permission::CHART_MODULE,
+                            pat_num,
+                            format!("Procedure {new_num} created ({})", edit_proc.code_num),
+                        );
+                        self.notice = Some(format!("Procedure {new_num} created"));
+                    }
                     self.error = None;
                 }
                 Err(e) => self.error = Some(e),
@@ -6781,8 +6962,72 @@ impl OdApp {
             self.proc_edit_open = false;
         } else if cancel {
             self.proc_edit_open = false;
+        } else if delete {
+            let pat_num = proc.pat_num;
+            match self.store.delete_procedure(proc.proc_num) {
+                Ok(()) => {
+                    self.audit_if(
+                        FeatureKey::AuditBillingChanges,
+                        Permission::CHART_MODULE,
+                        pat_num,
+                        format!("Procedure {} deleted ({})", proc.proc_num, proc.code_num),
+                    );
+                    self.notice = Some(format!("Procedure {} deleted", proc.proc_num));
+                    self.error = None;
+                }
+                Err(e) => self.error = Some(e),
+            }
+            self.proc_edit_open = false;
+        } else if set_complete {
+            if self.complete_procedure(&proc) {
+                self.notice = Some(format!("Procedure {} set complete", proc.proc_num));
+            }
+            self.proc_edit_open = false;
         } else if self.proc_edit_open {
             self.proc_edit = Some(proc);
+        }
+    }
+
+    /// Confirm and delete a planned procedure selected from the Chart grid.
+    fn proc_delete_confirm_window(&mut self, ctx: &egui::Context) {
+        let Some(num) = self.proc_delete_num else {
+            return;
+        };
+        let mut confirm = false;
+        let mut cancel = false;
+        let response = theme::AppWindow::new("Delete procedure")
+            .resizable(false)
+            .default_width(360.0)
+            .show(ctx, |ui| {
+                ui.label(format!(
+                    "Delete procedure #{}? Only planned procedures can be removed here.",
+                    num
+                ));
+                ui.separator();
+                ui.horizontal(|ui| {
+                    confirm = ui.button("Delete").clicked();
+                    cancel = ui.button("Cancel").clicked();
+                });
+            });
+        if response.is_none() || confirm || cancel {
+            if confirm {
+                let proc = self.store.get_procedure(num).ok().flatten();
+                let pat_num = proc.as_ref().map(|p| p.pat_num).unwrap_or(0);
+                match self.store.delete_procedure(num) {
+                    Ok(()) => {
+                        self.audit_if(
+                            FeatureKey::AuditBillingChanges,
+                            Permission::CHART_MODULE,
+                            pat_num,
+                            format!("Procedure {num} deleted"),
+                        );
+                        self.notice = Some(format!("Procedure {num} deleted"));
+                        self.error = None;
+                    }
+                    Err(e) => self.error = Some(e),
+                }
+            }
+            self.proc_delete_num = None;
         }
     }
 
@@ -13467,6 +13712,8 @@ impl OdApp {
         let mut find_patient = false;
         let mut cancel_visit = false;
         let mut asap = apt.priority == RecallPriority::Asap;
+        let mut detach_proc: Option<Id> = None;
+        let mut attach_proc: Option<Id> = None;
         let patients = self.patients.clone();
         let waitlist_defs: Vec<Definition> = waitlist_status_definitions(&self.definitions)
             .into_iter()
@@ -13650,6 +13897,45 @@ impl OdApp {
             });
             ui.checkbox(&mut asap, "ASAP priority (appointment.Priority = 1)");
 
+            if self.features.enabled(FeatureKey::ProcedureEdit) {
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new("PROCEDURES ON THIS VISIT").small().color(theme::muted()));
+                let patient_procedures = self.store.list_procedures(apt.pat_num).unwrap_or_default();
+                let attached = od_core::clinical::appointment_procedures(&patient_procedures, apt.apt_num);
+                if attached.is_empty() {
+                    ui.label("No procedures attached to this visit.");
+                } else {
+                    for proc in &attached {
+                        ui.horizontal(|ui| {
+                            ui.label(format!("#{} {} — {}", proc.proc_num, proc.proc_date, proc.proc_status.label()));
+                            if ui.small_button("Detach").clicked() {
+                                detach_proc = Some(proc.proc_num);
+                            }
+                        });
+                    }
+                }
+                // Attach existing planned procedures
+                let planned: Vec<&Procedure> = patient_procedures
+                    .iter()
+                    .filter(|p| p.apt_num == 0 && matches!(p.proc_status, ProcedureStatus::TreatmentPlanned | ProcedureStatus::TreatmentPlannedInactive))
+                    .collect();
+                if !planned.is_empty() {
+                    ui.horizontal(|ui| {
+                        ui.label("Attach");
+                        let mut attach_num = 0u32;
+                        egui::ComboBox::from_id_salt("apt_attach_proc")
+                            .selected_text(if attach_num == 0 { "Select procedure".into() } else { format!("#{}", attach_num) })
+                            .show_ui(ui, |ui| {
+                                for p in &planned {
+                                    if ui.selectable_value(&mut attach_num, p.proc_num, format!("#{} {}", p.proc_num, p.proc_date)).clicked() {
+                                        attach_proc = Some(p.proc_num);
+                                    }
+                                }
+                            });
+                    });
+                }
+            }
+
             if apt.apt_num != 0 && self.features.enabled(FeatureKey::AppointmentConflictWarnings) {
                 let others: Vec<Appointment> = self
                     .appointments
@@ -13684,6 +13970,41 @@ impl OdApp {
                     && ui.button("Delete").clicked();
             });
         });
+
+        if let Some(proc_num) = detach_proc {
+            let proc = self.store.get_procedure(proc_num).ok().flatten();
+            if let Some(mut p) = proc {
+                p.apt_num = 0;
+                if let Err(e) = self.store.upsert_procedure(&p) {
+                    self.error = Some(e);
+                } else {
+                    self.audit_if(
+                        FeatureKey::AuditBillingChanges,
+                        Permission::CHART_MODULE,
+                        apt.pat_num,
+                        format!("Procedure {} detached from appointment {}", proc_num, apt.apt_num),
+                    );
+                    self.notice = Some(format!("Procedure {} detached", proc_num));
+                }
+            }
+        }
+        if let Some(proc_num) = attach_proc {
+            let proc = self.store.get_procedure(proc_num).ok().flatten();
+            if let Some(mut p) = proc {
+                p.apt_num = apt.apt_num;
+                if let Err(e) = self.store.upsert_procedure(&p) {
+                    self.error = Some(e);
+                } else {
+                    self.audit_if(
+                        FeatureKey::AuditBillingChanges,
+                        Permission::CHART_MODULE,
+                        apt.pat_num,
+                        format!("Procedure {} attached to appointment {}", proc_num, apt.apt_num),
+                    );
+                    self.notice = Some(format!("Procedure {} attached", proc_num));
+                }
+            }
+        }
 
         if find_patient {
             apt.priority = if asap {

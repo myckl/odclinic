@@ -155,6 +155,9 @@ pub enum FeatureKey {
     /// List the patient's OD `rxpat` prescriptions in Chart. Read-only: the
     /// prescribing workflow stays in Open Dental.
     ChartPrescriptions,
+    /// Edit or delete planned procedures, expose surfaces/tooth range in Chart,
+    /// and attach procedures to visits through OD `procedurelog.AptNum`.
+    ProcedureEdit,
     ReminderDryRun,
     AuditReminders,
     ShowDefinitions,
@@ -215,7 +218,7 @@ pub enum FeatureKey {
 }
 
 impl FeatureKey {
-    pub const ALL: [Self; 123] = [
+    pub const ALL: [Self; 124] = [
         Self::ModuleAppointments,
         Self::ModuleFamily,
         Self::ModuleAccount,
@@ -282,6 +285,7 @@ impl FeatureKey {
         Self::ClinicalNotes,
         Self::ClinicalRecordEdit,
         Self::ChartPrescriptions,
+        Self::ProcedureEdit,
         Self::ReminderDryRun,
         Self::AuditReminders,
         Self::ShowDefinitions,
@@ -409,6 +413,7 @@ impl FeatureKey {
             Self::ClinicalNotes => "clinical_notes",
             Self::ClinicalRecordEdit => "clinical_record_edit",
             Self::ChartPrescriptions => "chart_prescriptions",
+            Self::ProcedureEdit => "procedure_edit",
             Self::ReminderDryRun => "reminder_dry_run",
             Self::AuditReminders => "audit_reminders",
             Self::ShowDefinitions => "show_definitions",
@@ -537,6 +542,7 @@ impl FeatureKey {
             Self::ClinicalNotes => "Procedure notes in the registry",
             Self::ClinicalRecordEdit => "Edit clinical notes and conditions",
             Self::ChartPrescriptions => "Prescriptions in Chart",
+            Self::ProcedureEdit => "Edit procedures and attach to visits",
             Self::ReminderDryRun => "Reminder dry-run mode",
             Self::AuditReminders => "Audit reminder sends",
             Self::ShowDefinitions => "Definitions in Setup",
@@ -667,6 +673,7 @@ impl FeatureKey {
             Self::ClinicalNotes => "Add and read procedure notes in the registry's Clinical tab. OD procnote rows are append-only and OD-owned writes require ODCLINIC_ALLOW_OD_WRITES=1.",
             Self::ClinicalRecordEdit => "Edit the patient's OD patientnote summary, medical history, service notes and odontogram notes, and add or resolve OD disease problems from the registry's Clinical tab. Each chart is edited on its own; no family or guarantor note is shared. OD writes require ODCLINIC_ALLOW_OD_WRITES=1.",
             Self::ChartPrescriptions => "Show the patient's OD rxpat prescriptions in Chart. This port lists them read-only; prescribing stays in Open Dental.",
+            Self::ProcedureEdit => "Edit and delete planned procedures from Chart, record surfaces/tooth range, show the CDT code instead of an internal number, and attach or detach procedures on an appointment through OD's procedurelog.AptNum. Write paths require the OD-write opt-in.",
             Self::ReminderDryRun => "Render messages and write them to the outbox with Dry run status, but do not call any transport. On by default so nothing leaves the machine until you configure a channel.",
             Self::AuditReminders => "Write a securitylog entry when reminders are generated or delivered.",
             Self::ShowDefinitions => "Show the OD definition list editor in Setup (adjustment types, payment types, colours and other drop-downs). Requires the OD Definition Edit permission when enforcement is on.",
@@ -824,7 +831,10 @@ impl FeatureKey {
             | Self::ReminderDryRun
             | Self::AuditReminders => "eServices",
             Self::AppointmentCallLog => "Appointments",
-            Self::ClinicalNotes | Self::ClinicalRecordEdit | Self::ChartPrescriptions => "Chart",
+            Self::ClinicalNotes
+            | Self::ClinicalRecordEdit
+            | Self::ChartPrescriptions
+            | Self::ProcedureEdit => "Chart",
             Self::PatientBadges | Self::ShowImagingNote | Self::ShowDatabaseLabel => "Display",
             Self::ShowPreferences
             | Self::ShowUsers

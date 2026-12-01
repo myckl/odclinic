@@ -1826,6 +1826,111 @@ impl Store for MySqlStore {
         Ok(conn.last_insert_id() as Id)
     }
 
+    fn get_procedure(&self, proc_num: Id) -> Result<Option<Procedure>, String> {
+        let mut conn = self.conn()?;
+        let date_complete = if column_exists(&mut conn, "procedurelog", "DateComplete")? {
+            "CAST(DateComplete AS CHAR)"
+        } else {
+            "NULL"
+        };
+        let query = format!(
+            "SELECT ProcNum,PatNum,CodeNum,COALESCE(AptNum,0),CAST(ProcDate AS CHAR),{date_complete},ProcStatus,ToothNum,ProvNum,ProcFee, \
+             CAST(COALESCE(UnitQty,0) AS DOUBLE),CAST(COALESCE(BaseUnits,0) AS DOUBLE), \
+             COALESCE(Surf,''),COALESCE(ToothRange,''),COALESCE(MedicalCode,''),COALESCE(SnomedBodySite,'') \
+             FROM procedurelog WHERE ProcNum=? LIMIT 1"
+        );
+        let rows: Vec<mysql::Row> = conn
+            .exec(query, (Value::from(proc_num),))
+            .map_err(|e| e.to_string())?;
+        Ok(rows
+            .into_iter()
+            .map(|row| Procedure {
+                proc_num: cell_u32(&row, 0),
+                pat_num: cell_u32(&row, 1),
+                code_num: cell_u32(&row, 2),
+                apt_num: cell_u32(&row, 3),
+                proc_date: date(cell_text(&row, 4)).unwrap_or_default(),
+                date_complete: od_datetime(cell_text(&row, 5)),
+                proc_status: ProcedureStatus::from_od(cell_i16(&row, 6) as i8),
+                tooth_num: s(cell_text(&row, 7)),
+                provider_num: cell_u32(&row, 8),
+                fee: cell_f64(&row, 9),
+                unit_qty: cell_f64(&row, 10),
+                base_units: cell_f64(&row, 11),
+                surf: s(cell_text(&row, 12)),
+                tooth_range: s(cell_text(&row, 13)),
+                medical_code: s(cell_text(&row, 14)),
+                snomed_body_site: s(cell_text(&row, 15)),
+                description_override: String::new(),
+            })
+            .next())
+    }
+
+    fn upsert_procedure(&self, procedure: &Procedure) -> Result<(), String> {
+        self.ensure_od_writes_allowed()?;
+        if procedure.proc_num == 0 {
+            return Err("Procedure number is required for an edit".into());
+        }
+        // Guard against deleting-by-replacement: never move a row to another
+        // patient and never rewrite bookkeeping columns.
+        let existing = self.get_procedure(procedure.proc_num)?;
+        let Some(existing) = existing else {
+            return Err(format!("Procedure {} not found", procedure.proc_num));
+        };
+        if !matches!(
+            existing.proc_status,
+            ProcedureStatus::TreatmentPlanned | ProcedureStatus::TreatmentPlannedInactive
+        ) {
+            return Err("Only planned procedures can be edited here".into());
+        }
+        if procedure.pat_num != 0 && procedure.pat_num != existing.pat_num {
+            return Err("A procedure cannot be moved to another patient".into());
+        }
+        let mut conn = self.conn()?;
+        conn.exec_drop(
+            "UPDATE procedurelog \
+             SET AptNum=?,CodeNum=?,ProcDate=?,ProcFee=?,ToothNum=?,ProvNum=?, \
+                  Surf=?,ToothRange=?,MedicalCode=?,SnomedBodySite=?,UnitQty=?,BaseUnits=? \
+             WHERE ProcNum=?",
+            vec![
+                Value::from(procedure.apt_num),
+                Value::from(procedure.code_num),
+                Value::from(procedure.proc_date.format("%Y-%m-%d").to_string()),
+                Value::from(procedure.fee),
+                Value::from(procedure.tooth_num.clone()),
+                Value::from(procedure.provider_num),
+                Value::from(procedure.surf.clone()),
+                Value::from(procedure.tooth_range.clone()),
+                Value::from(procedure.medical_code.clone()),
+                Value::from(procedure.snomed_body_site.clone()),
+                Value::from(procedure.unit_qty),
+                Value::from(procedure.base_units),
+                Value::from(procedure.proc_num),
+            ],
+        )
+        .map_err(|e| e.to_string())
+    }
+
+    fn delete_procedure(&self, proc_num: Id) -> Result<(), String> {
+        self.ensure_od_writes_allowed()?;
+        let existing = self.get_procedure(proc_num)?;
+        let Some(existing) = existing else {
+            return Err(format!("Procedure {proc_num} not found"));
+        };
+        if !matches!(
+            existing.proc_status,
+            ProcedureStatus::TreatmentPlanned | ProcedureStatus::TreatmentPlannedInactive
+        ) {
+            return Err("Only planned procedures can be deleted here".into());
+        }
+        let mut conn = self.conn()?;
+        conn.exec_drop(
+            "DELETE FROM procedurelog WHERE ProcNum=?",
+            (proc_num,),
+        )
+        .map_err(|e| e.to_string())
+    }
+
     fn set_procedure_complete(&self, proc_num: Id, discount_amount: f64) -> Result<(), String> {
         self.ensure_od_writes_allowed()?;
         let mut conn = self.conn()?;

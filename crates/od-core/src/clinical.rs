@@ -280,3 +280,99 @@ mod tests {
         assert_eq!(restored.waitlist_status, 42);
     }
 }
+
+#[cfg(test)]
+mod procedure_tests {
+    use super::*;
+    use od_domain::*;
+
+    fn proc(pat_num: u32, apt_num: u32, tooth: &str, surf: &str, range: &str) -> Procedure {
+        Procedure {
+            pat_num,
+            apt_num,
+            tooth_num: tooth.into(),
+            surf: surf.into(),
+            tooth_range: range.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn validate_rejects_surface_without_tooth() {
+        let p = proc(1, 0, "", "M", "");
+        assert!(validate_procedure(&p).is_err());
+    }
+
+    #[test]
+    fn validate_rejects_range_without_tooth() {
+        let p = proc(1, 0, "", "", "14,15");
+        assert!(validate_procedure(&p).is_err());
+    }
+
+    #[test]
+    fn validate_rejects_single_surface_on_multi_tooth() {
+        let p = proc(1, 0, "14,15", "M", "");
+        assert!(validate_procedure(&p).is_err());
+    }
+
+    #[test]
+    fn validate_accepts_valid_combinations() {
+        assert!(validate_procedure(&proc(1, 0, "14", "M", "")).is_ok());
+        assert!(validate_procedure(&proc(1, 0, "14", "", "14,15")).is_ok());
+        assert!(validate_procedure(&proc(1, 0, "", "", "")).is_ok());
+    }
+
+    #[test]
+    fn appointment_procedures_filters_and_sorts() {
+        let mut p1 = proc(1, 5, "14", "", "");
+        p1.proc_num = 1;
+        p1.proc_date = chrono::NaiveDate::from_ymd_opt(2026, 1, 2).unwrap();
+        let mut p2 = proc(1, 5, "15", "", "");
+        p2.proc_num = 2;
+        p2.proc_date = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        let mut p3 = proc(1, 0, "16", "", "");
+        p3.proc_num = 3;
+        let all = [p1, p2, p3];
+        let attached = appointment_procedures(&all, 5);
+        assert_eq!(attached.len(), 2);
+        assert_eq!(attached[0].proc_num, 2); // sorted by date
+        assert_eq!(attached[1].proc_num, 1);
+    }
+}
+
+/// Validate procedure fields before an edit or insert.
+///
+/// OD does not enforce tooth/surface/range consistency at the database level,
+/// but the chart UI should reject clearly invalid combinations: a surface or
+/// range without a tooth, and a multi-character tooth number with a single
+/// surface code.
+pub fn validate_procedure(proc: &Procedure) -> Result<(), String> {
+    let tooth = proc.tooth_num.trim();
+    let surf = proc.surf.trim();
+    let range = proc.tooth_range.trim();
+
+    if !surf.is_empty() && tooth.is_empty() {
+        return Err("A tooth number is required when surfaces are set.".into());
+    }
+    if !range.is_empty() && tooth.is_empty() {
+        return Err("A tooth number is required when a tooth range is set.".into());
+    }
+    if !tooth.is_empty() && !surf.is_empty() && (tooth.contains(',') || tooth.contains(' ')) && surf.len() == 1 {
+        return Err("Single-surface codes apply to one tooth; set the tooth range instead.".into());
+    }
+    Ok(())
+}
+
+/// Return the procedures attached to one appointment through
+/// OD `procedurelog.AptNum`, ordered by procedure date.
+pub fn appointment_procedures<'a>(
+    procedures: &'a [Procedure],
+    apt_num: Id,
+) -> Vec<&'a Procedure> {
+    let mut rows: Vec<&'a Procedure> = procedures
+        .iter()
+        .filter(|p| p.apt_num == apt_num)
+        .collect();
+    rows.sort_by(|a, b| a.proc_date.cmp(&b.proc_date).then(a.proc_num.cmp(&b.proc_num)));
+    rows
+}

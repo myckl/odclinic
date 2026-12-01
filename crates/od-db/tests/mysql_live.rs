@@ -6356,3 +6356,136 @@ fn mysql_wave3_prescription_list_is_read_only() {
     assert_eq!(after, before, "reading prescriptions wrote to OD rxpat");
     println!("live prescription list passed without changing rxpat");
 }
+
+/// Wave 4 gate: procedure edit, attach/detach and delete round-trip through
+/// OD `procedurelog`. Writes are gated by the default deny policy; when
+/// allowed, only planned rows are touched and bookkeeping columns survive.
+#[test]
+#[ignore = "requires a real OD 24_3 ODCLINIC_DB_URL; writes and restores temporary fixtures"]
+fn mysql_wave4_procedure_edit_attach_detach_is_gated_and_od_shaped() {
+    let url = live_url();
+    let deny_store = MySqlStore::with_policy(&url, SchemaMode::Strict, WritePolicy::DenyOdWrites)
+        .expect("strict startup rejected a genuine OD 24_3 schema");
+    let store = MySqlStore::with_policy(&url, SchemaMode::Strict, WritePolicy::AllowOdWrites)
+        .expect("strict startup rejected a genuine OD 24_3 schema");
+    let pool = live_db_pool(&url);
+    let mut conn = pool.get_conn().expect("MySQL connect failed");
+
+    let pat_num: u32 = {
+        let first: i64 = conn
+            .query_first("SELECT MIN(PatNum) FROM patient")
+            .expect("could not read patients")
+            .expect("no patient rows in the demo database");
+        first as u32
+    };
+    let apt_num: u32 = {
+        let first: Option<i64> = conn
+            .query_first("SELECT MIN(AptNum) FROM appointment")
+            .expect("could not read appointments");
+        first.unwrap_or(0) as u32
+    };
+    let code_num: u32 = {
+        let first: i64 = conn
+            .query_first("SELECT MIN(CodeNum) FROM procedurecode")
+            .expect("could not read procedure codes")
+            .expect("no procedure codes in the demo database");
+        first as u32
+    };
+
+    // Default deny gate
+    let deny_proc = Procedure {
+        pat_num,
+        code_num,
+        fee: 10.0,
+        tooth_num: "1".into(),
+        ..Default::default()
+    };
+    let deny_num = store.insert_procedure(&deny_proc).unwrap();
+    let deny_edit = Procedure {
+        proc_num: deny_num,
+        pat_num,
+        code_num,
+        fee: 20.0,
+        tooth_num: "2".into(),
+        ..Default::default()
+    };
+    let denied = deny_store
+        .upsert_procedure(&deny_edit)
+        .expect_err("procedure edit succeeded while DenyOdWrites was active");
+    assert!(
+        denied.contains("OD writes are disabled"),
+        "unexpected edit gate error: {denied}"
+    );
+    let denied = deny_store
+        .delete_procedure(deny_num)
+        .expect_err("procedure delete succeeded while DenyOdWrites was active");
+    assert!(
+        denied.contains("OD writes are disabled"),
+        "unexpected delete gate error: {denied}"
+    );
+    // Clean up the denied fixture
+    let _ = store.delete_procedure(deny_num);
+
+    // Create a planned procedure
+    let proc = Procedure {
+        pat_num,
+        code_num,
+        fee: 100.0,
+        tooth_num: "14".into(),
+        surf: "M".into(),
+        unit_qty: 1.0,
+        ..Default::default()
+    };
+    let proc_num = store.insert_procedure(&proc).expect("insert failed");
+    assert!(proc_num > 0);
+
+    // Edit it
+    let mut edited = store.get_procedure(proc_num).unwrap().unwrap();
+    edited.fee = 150.0;
+    edited.tooth_num = "15".into();
+    edited.surf = "DO".into();
+    edited.tooth_range = "15,16".into();
+    store.upsert_procedure(&edited).expect("edit failed");
+    let read = store.get_procedure(proc_num).unwrap().unwrap();
+    assert_eq!(read.fee, 150.0);
+    assert_eq!(read.tooth_num, "15");
+    assert_eq!(read.surf, "DO");
+    assert_eq!(read.tooth_range, "15,16");
+
+    // Attach to appointment
+    let mut attached = read.clone();
+    attached.apt_num = apt_num;
+    store.upsert_procedure(&attached).expect("attach failed");
+    let read = store.get_procedure(proc_num).unwrap().unwrap();
+    assert_eq!(read.apt_num, apt_num);
+
+    // Detach
+    let mut detached = read.clone();
+    detached.apt_num = 0;
+    store.upsert_procedure(&detached).expect("detach failed");
+    let read = store.get_procedure(proc_num).unwrap().unwrap();
+    assert_eq!(read.apt_num, 0);
+
+    // Delete
+    store.delete_procedure(proc_num).expect("delete failed");
+    assert!(store.get_procedure(proc_num).unwrap().is_none());
+
+    // Verify completed procedure cannot be deleted
+    let proc2 = Procedure {
+        pat_num,
+        code_num,
+        fee: 50.0,
+        ..Default::default()
+    };
+    let proc2_num = store.insert_procedure(&proc2).expect("insert2 failed");
+    store.set_procedure_complete(proc2_num, 0.0).expect("complete failed");
+    let err = store.delete_procedure(proc2_num).unwrap_err();
+    assert!(err.contains("Only planned procedures"), "{err}");
+    let err = store.upsert_procedure(&store.get_procedure(proc2_num).unwrap().unwrap()).unwrap_err();
+    assert!(err.contains("Only planned procedures"), "{err}");
+
+    // Clean up
+    let _ = conn.exec_drop("DELETE FROM procedurelog WHERE ProcNum = ?", (proc2_num,));
+
+    println!("live procedure edit/attach/detach gate passed and fixtures were cleaned up");
+}

@@ -1315,6 +1315,86 @@ fn demo_store_payment_plans_are_patient_only() {
 }
 
 #[test]
+fn demo_store_procedure_edit_attach_detach_delete_round_trip() {
+    let store = seeded();
+    let pat_num = 3u32;
+    let apt_num = 1u32;
+
+    // Create a planned procedure
+    let proc = Procedure {
+        pat_num,
+        code_num: 1,
+        fee: 100.0,
+        tooth_num: "14".into(),
+        surf: "M".into(),
+        unit_qty: 1.0,
+        ..Default::default()
+    };
+    let proc_num = store.insert_procedure(&proc).unwrap();
+    assert!(proc_num > 0);
+
+    // Edit fee, tooth, surface, range
+    let mut edited = store.get_procedure(proc_num).unwrap().unwrap();
+    edited.fee = 150.0;
+    edited.tooth_num = "15".into();
+    edited.surf = "DO".into();
+    edited.tooth_range = "15,16".into();
+    edited.medical_code = "Z00.00".into();
+    edited.snomed_body_site = "12345".into();
+    store.upsert_procedure(&edited).unwrap();
+    let read = store.get_procedure(proc_num).unwrap().unwrap();
+    assert_eq!(read.fee, 150.0);
+    assert_eq!(read.tooth_num, "15");
+    assert_eq!(read.surf, "DO");
+    assert_eq!(read.tooth_range, "15,16");
+    assert_eq!(read.medical_code, "Z00.00");
+    assert_eq!(read.snomed_body_site, "12345");
+    // Patient and DateComplete preserved
+    assert_eq!(read.pat_num, pat_num);
+    assert!(read.date_complete.is_none());
+
+    // Attach to an appointment
+    let mut attached = read.clone();
+    attached.apt_num = apt_num;
+    store.upsert_procedure(&attached).unwrap();
+    let read = store.get_procedure(proc_num).unwrap().unwrap();
+    assert_eq!(read.apt_num, apt_num);
+
+    // Verify appointment_procedures filter
+    let all = store.list_procedures(pat_num).unwrap();
+    let attached_list = od_core::clinical::appointment_procedures(&all, apt_num);
+    assert!(attached_list.iter().any(|p| p.proc_num == proc_num));
+
+    // Detach
+    let mut detached = read.clone();
+    detached.apt_num = 0;
+    store.upsert_procedure(&detached).unwrap();
+    let read = store.get_procedure(proc_num).unwrap().unwrap();
+    assert_eq!(read.apt_num, 0);
+
+    // Delete planned procedure
+    store.delete_procedure(proc_num).unwrap();
+    assert!(store.get_procedure(proc_num).unwrap().is_none());
+
+    // Cannot delete a completed procedure
+    let proc2 = Procedure {
+        pat_num,
+        code_num: 2,
+        fee: 50.0,
+        ..Default::default()
+    };
+    let proc2_num = store.insert_procedure(&proc2).unwrap();
+    store.set_procedure_complete(proc2_num, 0.0).unwrap();
+    let err = store.delete_procedure(proc2_num).unwrap_err();
+    assert!(err.contains("Only planned procedures"), "{err}");
+
+    // Cannot edit a completed procedure
+    let completed = store.get_procedure(proc2_num).unwrap().unwrap();
+    let err = store.upsert_procedure(&completed).unwrap_err();
+    assert!(err.contains("Only planned procedures"), "{err}");
+}
+
+#[test]
 fn demo_store_wave2_call_log_and_proc_note_round_trip() {
     let store = seeded();
     assert!(store.list_comm_logs().unwrap().is_empty());

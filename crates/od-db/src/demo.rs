@@ -1287,6 +1287,15 @@ fn seed(today: NaiveDate) -> Data {
     }
 }
 
+/// Only TreatmentPlanned and TreatmentPlannedInactive rows may be edited or
+/// deleted through this slice. Completed rows stay in OD's hands.
+fn editable_procedure_status(status: ProcedureStatus) -> bool {
+    matches!(
+        status,
+        ProcedureStatus::TreatmentPlanned | ProcedureStatus::TreatmentPlannedInactive
+    )
+}
+
 impl Store for DemoStore {
     fn list_patients(&self) -> Result<Vec<Patient>, String> {
         Ok(self.data.lock().unwrap().patients.clone())
@@ -1538,6 +1547,7 @@ impl Store for DemoStore {
     fn list_clinics(&self) -> Result<Vec<Clinic>, String> {
         Ok(self.data.lock().unwrap().clinics.clone())
     }
+
     fn list_procedures(&self, pat_num: Id) -> Result<Vec<Procedure>, String> {
         Ok(self
             .data
@@ -1557,6 +1567,55 @@ impl Store for DemoStore {
         stored.proc_status = ProcedureStatus::TreatmentPlanned;
         data.procedures.push(stored);
         Ok(num)
+    }
+    fn get_procedure(&self, proc_num: Id) -> Result<Option<Procedure>, String> {
+        Ok(self
+            .data
+            .lock()
+            .unwrap()
+            .procedures
+            .iter()
+            .find(|p| p.proc_num == proc_num)
+            .cloned())
+    }
+    fn upsert_procedure(&self, procedure: &Procedure) -> Result<(), String> {
+        if procedure.proc_num == 0 {
+            return Err("Procedure number is required for an edit".into());
+        }
+        let mut data = self.data.lock().unwrap();
+        let stored = data
+            .procedures
+            .iter_mut()
+            .find(|p| p.proc_num == procedure.proc_num)
+            .ok_or_else(|| format!("Procedure {} not found", procedure.proc_num))?;
+        if !editable_procedure_status(stored.proc_status) {
+            return Err("Only planned procedures can be edited here".into());
+        }
+        if procedure.pat_num != 0 && procedure.pat_num != stored.pat_num {
+            return Err("A procedure cannot be moved to another patient".into());
+        }
+        let pat_num = stored.pat_num;
+        let proc_num = stored.proc_num;
+        let date_complete = stored.date_complete;
+        *stored = procedure.clone();
+        stored.proc_num = proc_num;
+        stored.pat_num = pat_num;
+        stored.date_complete = date_complete;
+        Ok(())
+    }
+    fn delete_procedure(&self, proc_num: Id) -> Result<(), String> {
+        let mut data = self.data.lock().unwrap();
+        let position = data
+            .procedures
+            .iter()
+            .position(|p| p.proc_num == proc_num)
+            .ok_or_else(|| format!("Procedure {proc_num} not found"))?;
+        if !editable_procedure_status(data.procedures[position].proc_status) {
+            return Err("Only planned procedures can be deleted here".into());
+        }
+        data.procedures.remove(position);
+        data.procedure_discounts.remove(&proc_num);
+        Ok(())
     }
     fn set_procedure_complete(&self, proc_num: Id, discount_amount: f64) -> Result<(), String> {
         let mut data = self.data.lock().unwrap();

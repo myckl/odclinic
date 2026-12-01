@@ -64,6 +64,15 @@ pub trait Store: Send + Sync {
     /// The caller supplies the date, CDT code, fee and provider; OD assigns
     /// the key and the bookkeeping columns.
     fn insert_procedure(&self, procedure: &Procedure) -> Result<Id, String>;
+    /// Read one OD `procedurelog` row for edit and appointment attachment.
+    fn get_procedure(&self, proc_num: Id) -> Result<Option<Procedure>, String>;
+    /// Update chart-owned fields on a planned/inactive-planned procedure.
+    /// Never moves a row to another patient and never rewrites bookkeeping
+    /// columns such as `DateComplete` or `DiscountPlanAmt`.
+    fn upsert_procedure(&self, procedure: &Procedure) -> Result<(), String>;
+    /// Hard-delete a planned/inactive-planned procedure. Completed procedures
+    /// and rows with billing attachments are left for Open Dental.
+    fn delete_procedure(&self, proc_num: Id) -> Result<(), String>;
     /// Move a procedure to Complete, setting OD's `DateComplete` and storing
     /// the booked discount amount on `procedurelog` without rewriting the
     /// service date or any other field.
@@ -497,6 +506,24 @@ impl Store for Backend {
         match self {
             Backend::Demo(s) => s.insert_procedure(procedure),
             Backend::MySql(s) => s.insert_procedure(procedure),
+        }
+    }
+    fn get_procedure(&self, proc_num: Id) -> Result<Option<Procedure>, String> {
+        match self {
+            Backend::Demo(s) => s.get_procedure(proc_num),
+            Backend::MySql(s) => s.get_procedure(proc_num),
+        }
+    }
+    fn upsert_procedure(&self, procedure: &Procedure) -> Result<(), String> {
+        match self {
+            Backend::Demo(s) => s.upsert_procedure(procedure),
+            Backend::MySql(s) => s.upsert_procedure(procedure),
+        }
+    }
+    fn delete_procedure(&self, proc_num: Id) -> Result<(), String> {
+        match self {
+            Backend::Demo(s) => s.delete_procedure(proc_num),
+            Backend::MySql(s) => s.delete_procedure(proc_num),
         }
     }
     fn set_procedure_complete(&self, proc_num: Id, discount_amount: f64) -> Result<(), String> {
