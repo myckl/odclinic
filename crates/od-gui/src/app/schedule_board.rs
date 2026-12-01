@@ -287,11 +287,9 @@ impl ScheduleBoard {
             match parts.as_slice() {
                 ["view", value] => self.view = BoardView::from_text(value),
                 ["sidebar", value] => self.show_sidebar = value != &"false",
-                ["month", value] => {
-                    if let Ok(date) = NaiveDate::parse_from_str(value, "%Y-%m-%d") {
-                        self.cal_month = first_of_month(date);
-                    }
-                }
+                // The board anchor is deliberately not persisted. A saved
+                // calendar month would therefore reopen on a different date
+                // than the board itself (for example Dec 2025 beside Dec 2026).
                 ["hold", id, date, start, len, op, color, text] => {
                     let parsed = (
                         id.parse::<u64>(),
@@ -339,7 +337,6 @@ impl ScheduleBoard {
         let mut lines = vec![
             format!("view|{}", self.view.as_text()),
             format!("sidebar|{}", self.show_sidebar),
-            format!("month|{}", self.cal_month.format("%Y-%m-%d")),
         ];
         for hold in &self.holds {
             lines.push(format!(

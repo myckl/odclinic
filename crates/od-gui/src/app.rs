@@ -1270,7 +1270,13 @@ fn batch_statement_filename(pat_num: Id, as_of: NaiveDate) -> String {
 
 pub fn run() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([1320.0, 860.0]),
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1320.0, 860.0])
+            .with_clamp_size_to_monitor_size(true),
+        // Without this the OS may cascade the shell below the taskbar on a
+        // fresh launch, putting the bottom of the board off-screen even though
+        // every floating window is constrained to the viewport.
+        centered: true,
         ..Default::default()
     };
     eframe::run_native(
