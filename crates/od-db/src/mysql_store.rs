@@ -148,6 +148,14 @@ const OD_COLUMNS: &[(&str, &str)] = &[
     ("patient", "Address2"),
     ("patient", "MedUrgNote"),
     ("patient", "Premed"),
+    ("patient", "Preferred"),
+    ("patient", "Salutation"),
+    ("patient", "Language"),
+    ("patient", "Country"),
+    ("patient", "PreferConfirmMethod"),
+    ("patient", "PreferContactMethod"),
+    ("patient", "PreferRecallMethod"),
+    ("patient", "PreferContactConfidential"),
     ("appointment", "Priority"),
     ("appointment", "UnschedStatus"),
     ("histappointment", "HistUserNum"),
@@ -621,7 +629,7 @@ fn time(value: Option<String>) -> NaiveTime {
 
 // Open Dental `patient` has `Title` but no `Suffix`, and `DateTStamp` rather
 // than `DateCreated`. `Birthdate` is the exact OD spelling.
-const PATIENT_COLUMNS: &str = "PatNum,LName,FName,MiddleI,Title,CAST(Birthdate AS CHAR),Gender,HmPhone,WirelessPhone,Email,Address,City,State,Zip,ClinicNum,PriProv,CAST(DateTStamp AS CHAR),Address2,WkPhone,BillingType,ChartNumber,SSN,MedicaidID,PatStatus,COALESCE(County,''),SiteNum,GradeLevel,Urgency,PlannedIsDone,COALESCE(Guarantor,0),COALESCE(MedUrgNote,''),COALESCE(Premed,0)";
+const PATIENT_COLUMNS: &str = "PatNum,LName,FName,MiddleI,Title,CAST(Birthdate AS CHAR),Gender,HmPhone,WirelessPhone,Email,Address,City,State,Zip,ClinicNum,PriProv,CAST(DateTStamp AS CHAR),Address2,WkPhone,BillingType,ChartNumber,SSN,MedicaidID,PatStatus,COALESCE(County,''),SiteNum,GradeLevel,Urgency,PlannedIsDone,COALESCE(Guarantor,0),COALESCE(MedUrgNote,''),COALESCE(Premed,0),COALESCE(Preferred,''),COALESCE(Salutation,''),COALESCE(Language,''),COALESCE(Country,''),PreferConfirmMethod,PreferContactMethod,PreferRecallMethod,PreferContactConfidential";
 
 /// The subset of OD `histappointment` columns needed to restore an appointment.
 const HIST_APPOINTMENT_COLUMNS: &str = "HistApptNum,HistUserNum,CAST(HistDateTStamp AS CHAR),HistApptAction,AptNum,PatNum,AptStatus,Pattern,TimeLocked,Op,Note,ProvNum,ClinicNum,CAST(AptDateTime AS CHAR),UnschedStatus,Priority";
@@ -812,6 +820,15 @@ fn encode_patient(patient: &Patient) -> String {
     // these trailing fields and decode to their defaults.
     put_field(&mut out, &patient.med_urg_note);
     put_num(&mut out, u8::from(patient.premed));
+    // Appended with the contact & preference fields; older snapshots lack them.
+    put_field(&mut out, &patient.preferred);
+    put_field(&mut out, &patient.salutation);
+    put_field(&mut out, &patient.language);
+    put_field(&mut out, &patient.country);
+    put_num(&mut out, patient.prefer_confirm_method.as_od());
+    put_num(&mut out, patient.prefer_contact_method.as_od());
+    put_num(&mut out, patient.prefer_recall_method.as_od());
+    put_num(&mut out, patient.prefer_contact_confidential.as_od());
     out
 }
 
@@ -853,6 +870,14 @@ fn decode_patient(input: &str) -> Result<Patient, String> {
         // Older snapshots end here; missing trailing medical fields are default.
         med_urg_note: take_field(input, &mut pos).unwrap_or_default(),
         premed: take_num::<i16>(input, &mut pos).unwrap_or(0) != 0,
+        preferred: take_field(input, &mut pos).unwrap_or_default(),
+        salutation: take_field(input, &mut pos).unwrap_or_default(),
+        language: take_field(input, &mut pos).unwrap_or_default(),
+        country: take_field(input, &mut pos).unwrap_or_default(),
+        prefer_confirm_method: ContactMethod::from_od(take_num::<i16>(input, &mut pos).unwrap_or(0) as u8),
+        prefer_contact_method: ContactMethod::from_od(take_num::<i16>(input, &mut pos).unwrap_or(0) as u8),
+        prefer_recall_method: ContactMethod::from_od(take_num::<i16>(input, &mut pos).unwrap_or(0) as u8),
+        prefer_contact_confidential: ContactMethod::from_od(take_num::<i16>(input, &mut pos).unwrap_or(0) as u8),
     };
     if pos != input.len() {
         return Err("trailing data in patient snapshot".into());
@@ -1005,6 +1030,14 @@ fn map_patient(row: mysql::Row) -> Patient {
         planned_is_done: cell_u32(&row, 28) != 0,
         med_urg_note: s(cell_text(&row, 30)),
         premed: cell_u32(&row, 31) != 0,
+        preferred: s(cell_text(&row, 32)),
+        salutation: s(cell_text(&row, 33)),
+        language: s(cell_text(&row, 34)),
+        country: s(cell_text(&row, 35)),
+        prefer_confirm_method: ContactMethod::from_od(cell_u32(&row, 36) as u8),
+        prefer_contact_method: ContactMethod::from_od(cell_u32(&row, 37) as u8),
+        prefer_recall_method: ContactMethod::from_od(cell_u32(&row, 38) as u8),
+        prefer_contact_confidential: ContactMethod::from_od(cell_u32(&row, 39) as u8),
     }
 }
 
@@ -1243,10 +1276,12 @@ impl Store for MySqlStore {
         let mut columns = "PatNum,LName,FName,MiddleI,Title,Birthdate,Gender,HmPhone,WirelessPhone,Email,\
                            Address,Address2,City,State,Zip,WkPhone,BillingType,ChartNumber,SSN,MedicaidID,\
                            PatStatus,County,SiteNum,GradeLevel,Urgency,PlannedIsDone,Guarantor,ClinicNum,PriProv,\
-                           MedUrgNote,Premed"
+                           MedUrgNote,Premed,Preferred,Salutation,Language,Country,PreferConfirmMethod,PreferContactMethod,PreferRecallMethod,PreferContactConfidential"
             .to_string();
         let mut placeholders =
-            "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?".to_string();
+            "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, ?,?,?,?,?,?,?,?"
+                .replace(' ', "")
+                .to_string();
         let num = if patient.pat_num == 0 {
             // Let MySQL assign the auto-increment key.
             0
@@ -1290,6 +1325,14 @@ impl Store for MySqlStore {
             Value::from(patient.primary_provider_num),
             Value::from(patient.med_urg_note.clone()),
             Value::from(patient.premed as u8),
+            Value::from(patient.preferred.clone()),
+            Value::from(patient.salutation.clone()),
+            Value::from(patient.language.clone()),
+            Value::from(patient.country.clone()),
+            Value::from(patient.prefer_confirm_method.as_od() as u32),
+            Value::from(patient.prefer_contact_method.as_od() as u32),
+            Value::from(patient.prefer_recall_method.as_od() as u32),
+            Value::from(patient.prefer_contact_confidential.as_od() as u32),
         ];
         append_optional_column(
             &mut conn,
@@ -1330,7 +1373,10 @@ impl Store for MySqlStore {
              County=VALUES(County),SiteNum=VALUES(SiteNum),GradeLevel=VALUES(GradeLevel),\
              Urgency=VALUES(Urgency),PlannedIsDone=VALUES(PlannedIsDone),Guarantor=VALUES(Guarantor),\
              ClinicNum=VALUES(ClinicNum),PriProv=VALUES(PriProv),MedUrgNote=VALUES(MedUrgNote),\
-             Premed=VALUES(Premed)"
+             Premed=VALUES(Premed),Preferred=VALUES(Preferred),Salutation=VALUES(Salutation),\
+             Language=VALUES(Language),Country=VALUES(Country),\
+             PreferConfirmMethod=VALUES(PreferConfirmMethod),PreferContactMethod=VALUES(PreferContactMethod),\
+             PreferRecallMethod=VALUES(PreferRecallMethod),PreferContactConfidential=VALUES(PreferContactConfidential)"
         );
         conn.exec_drop(sql, params).map_err(|e| e.to_string())?;
         let saved_num = if patient.pat_num == 0 {

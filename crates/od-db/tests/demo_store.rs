@@ -1548,6 +1548,26 @@ fn demo_store_round_trips_patient_medical_alerts() {
 }
 
 #[test]
+fn demo_store_round_trips_patient_contact_preferences() {
+    let store = Backend::Demo(seeded());
+    let mut patient = store.get_patient(1).unwrap().unwrap();
+    assert_eq!(patient.preferred, "Johnny");
+    assert_eq!(patient.prefer_contact_method, ContactMethod::Email);
+    patient.preferred = "John".into();
+    patient.salutation = "Dr.".into();
+    patient.language = "English".into();
+    patient.country = "Ethiopia".into();
+    patient.prefer_contact_method = ContactMethod::TextMessage;
+    store.upsert_patient(&patient).unwrap();
+
+    let reread = store.get_patient(1).unwrap().unwrap();
+    assert_eq!(reread.preferred, "John");
+    assert_eq!(reread.salutation, "Dr.");
+    assert_eq!(reread.language, "English");
+    assert_eq!(reread.country, "Ethiopia");
+    assert_eq!(reread.prefer_contact_method, ContactMethod::TextMessage);
+}
+#[test]
 fn demo_store_adds_and_updates_disease_rows() {
     let store = Backend::Demo(seeded());
     let def_num = store.list_disease_defs().unwrap()[0].disease_def_num;

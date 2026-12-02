@@ -54,7 +54,7 @@ use od_domain::reports::{
 };
 use od_domain::{
     Account, Adjustment, Appointment, AppointmentChange, AppointmentChangeAction, AppointmentStatus,
-    CommLog, CommLogDirection, CommLogMode, Disease, DiscountPlan, DiscountPlanSub, Gender,
+    CommLog, CommLogDirection, CommLogMode, ContactMethod, Disease, DiscountPlan, DiscountPlanSub, Gender,
     JournalEntry, LabCase, LabCaseStage, Patient, PatientCorrection, PatientNote, PayPlan,
     PayPlanCharge, PayPlanChargeType, Payment, PaymentAllocation, PaymentTarget, PaySplit, Pref,
     Procedure, ProcedureStatus, ProcNote, ProblemStatus, PronounPreferred, Recall, RecallPriority,
@@ -379,6 +379,12 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
     patient.clinic_num = 0;
     patient.med_urg_note = "ODCLINIC_WAVE0_ALERT".into();
     patient.premed = true;
+    patient.preferred = "ODCLINIC_PREF".into();
+    patient.salutation = "ODCLINIC_SAL".into();
+    patient.language = "ODCLINIC_LANG".into();
+    patient.country = "ODCLINIC_COUNTRY".into();
+    patient.prefer_contact_method = ContactMethod::Email;
+    patient.prefer_recall_method = ContactMethod::TextMessage;
     store
         .upsert_patient(&patient)
         .expect("store upsert_patient failed under AllowOdWrites");
@@ -411,6 +417,15 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
             (pat_num,),
         )
         .expect("patient parity readback failed");
+
+    let contact_read: Option<(String, String, String, String, i32, i32, i32, i32)> = conn
+        .exec_first(
+            "SELECT COALESCE(Preferred,''),COALESCE(Salutation,''),COALESCE(Language,''),\
+             COALESCE(Country,''),PreferConfirmMethod,PreferContactMethod,PreferRecallMethod,\
+             PreferContactConfidential FROM patient WHERE PatNum = ?",
+            (pat_num,),
+        )
+        .expect("patient contact readback failed");
 
     store
         .delete_patient(pat_num)
@@ -475,6 +490,16 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
         read_med_urg_note,
         read_premed,
     ) = parity_read.expect("patient parity fields missing on readback");
+    let (
+        read_preferred,
+        read_salutation,
+        read_language,
+        read_country,
+        read_confirm,
+        read_contact,
+        read_recall,
+        read_confidential,
+    ) = contact_read.expect("patient contact fields missing on readback");
     assert_eq!(read_address2, "Suite 4");
     assert_eq!(read_wk_phone, "555-0102");
     assert_eq!(read_ssn, "999-88-7777");
@@ -486,6 +511,14 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
     assert_eq!(read_clinic, 0);
     assert_eq!(read_med_urg_note, "ODCLINIC_WAVE0_ALERT");
     assert_eq!(read_premed, 1);
+    assert_eq!(read_preferred, "ODCLINIC_PREF");
+    assert_eq!(read_salutation, "ODCLINIC_SAL");
+    assert_eq!(read_language, "ODCLINIC_LANG");
+    assert_eq!(read_country, "ODCLINIC_COUNTRY");
+    assert_eq!(read_contact, 5);
+    assert_eq!(read_recall, 8);
+    assert_eq!(read_confirm, 0);
+    assert_eq!(read_confidential, 0);
 
     let (read_confirmed, read_apt_user, read_apt_hash) =
         appointment_read.expect("inserted appointment missing on readback");

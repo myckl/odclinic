@@ -400,6 +400,13 @@ permissions `PaymentCreate=15`, `PaymentEdit=16`, `AdjustmentCreate=17`,
   number stays read-only, and the family/guarantor note (`FamFinancial`) is
   never shared or written. Both toggles hide only the new controls; existing
   data is untouched when they are off.
+* **Patient contact & preferences:** Family → Edit patient also exposes OD
+  `patient.Preferred`, `Salutation`, `Language`, `Country` and the four
+  contact-method preferences (`PreferConfirmMethod`, `PreferContactMethod`,
+  `PreferRecallMethod`, `PreferContactConfidential`) behind **Patient contact
+  & preferences** (`patient_contact_parity`, on by default, Family). Editing
+  still needs the OD Patient Edit permission; OD writes require
+  `ODCLINIC_ALLOW_OD_WRITES=1`.
 * **Account/billing:** OD-sourced detailed balance (charges + adjustments −
   paysplits − received insurance, estimates shown separately), ledger of
   procedures/adjustments/paysplits, read-only claim and statement views, and

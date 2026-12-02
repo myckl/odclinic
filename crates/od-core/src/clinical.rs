@@ -173,6 +173,14 @@ pub fn patient_change_note(before: &Patient, after: &Patient) -> String {
         ("primary provider", before.primary_provider_num.to_string(), after.primary_provider_num.to_string()),
         ("medical urgency note", before.med_urg_note.clone(), after.med_urg_note.clone()),
         ("premedication", before.premed.to_string(), after.premed.to_string()),
+        ("preferred name", before.preferred.clone(), after.preferred.clone()),
+        ("salutation", before.salutation.clone(), after.salutation.clone()),
+        ("language", before.language.clone(), after.language.clone()),
+        ("country", before.country.clone(), after.country.clone()),
+        ("confirm method", before.prefer_confirm_method.label().to_string(), after.prefer_confirm_method.label().to_string()),
+        ("contact method", before.prefer_contact_method.label().to_string(), after.prefer_contact_method.label().to_string()),
+        ("recall method", before.prefer_recall_method.label().to_string(), after.prefer_recall_method.label().to_string()),
+        ("confidential contact", before.prefer_contact_confidential.label().to_string(), after.prefer_contact_confidential.label().to_string()),
     ];
     for (label, old, new) in pairs {
         if old != new {

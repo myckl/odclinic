@@ -97,6 +97,9 @@ pub enum FeatureKey {
     /// note and premedication flag, plus the emergency contact, eRx consent and
     /// preferred pronoun kept on `patientnote`.
     PatientMedicalParity,
+    /// Expose patient contact & preference fields: preferred name, salutation,
+    /// language, country and the OD contact-method preferences.
+    PatientContactParity,
     PatientDelete,
     /// Printable patient intake/medical-history forms built from existing records.
     PatientFormsEnabled,
@@ -226,7 +229,7 @@ pub enum FeatureKey {
 }
 
 impl FeatureKey {
-    pub const ALL: [Self; 126] = [
+    pub const ALL: [Self; 127] = [
         Self::ModuleAppointments,
         Self::ModuleFamily,
         Self::ModuleAccount,
@@ -238,6 +241,7 @@ impl FeatureKey {
         Self::PatientEdit,
         Self::PatientEditParity,
         Self::PatientMedicalParity,
+        Self::PatientContactParity,
         Self::PatientDelete,
         Self::PatientFormsEnabled,
         Self::AppointmentCreate,
@@ -368,6 +372,7 @@ impl FeatureKey {
             Self::PatientEdit => "patient_edit",
             Self::PatientEditParity => "patient_edit_parity",
             Self::PatientMedicalParity => "patient_medical_parity",
+            Self::PatientContactParity => "patient_contact_parity",
             Self::PatientDelete => "patient_delete",
             Self::PatientFormsEnabled => "patient_forms_enabled",
             Self::AppointmentCreate => "appointment_create",
@@ -499,6 +504,7 @@ impl FeatureKey {
             Self::PatientEdit => "Edit patients",
             Self::PatientEditParity => "Full patient editor fields",
             Self::PatientMedicalParity => "Medical alerts, ICE and pronoun",
+            Self::PatientContactParity => "Contact & preferences",
             Self::PatientDelete => "Delete patients",
             Self::PatientFormsEnabled => "Patient forms",
             Self::AppointmentCreate => "New appointments",
@@ -632,6 +638,7 @@ impl FeatureKey {
             Self::PatientEdit => "Allow editing patient details.",
             Self::PatientEditParity => "Show the persisted OD patient fields kept out of the compact editor: address 2, work phone, billing type, chart number, SSN, Medicaid ID, status, clinic, county, site, grade level and treatment urgency. The SSN stays masked and is never written to the audit note. Guarantor is read-only because odclinic treats each patient as an individual account. On by default.",
             Self::PatientMedicalParity => "Show the rest of the persisted medical information in the clinical note editor: the urgent medical note and premedication flag from the patient row, and the emergency contact, eRx medication-history consent and preferred pronoun from patientnote. Editing also requires Edit clinical notes and conditions. OD writes require ODCLINIC_ALLOW_OD_WRITES=1.",
+            Self::PatientContactParity => "Show patient contact and preference fields in the patient editor: preferred name, salutation, language, country and the OD contact-method preferences (confirm, contact, recall, confidential). On by default. OD writes require ODCLINIC_ALLOW_OD_WRITES=1.",
             Self::PatientDelete => "Show the Delete patient button.",
             Self::PatientFormsEnabled => "Show printable patient intake/medical-history forms in Family. Forms are generated from existing patient, patientnote and disease rows, can be printed as HTML or saved as PDF, and are audited. On by default.",
             Self::AppointmentCreate => "Show the New appointment button.",
@@ -762,6 +769,7 @@ impl FeatureKey {
             Self::PatientSearch
             | Self::PatientEdit
             | Self::PatientEditParity
+            | Self::PatientContactParity
             | Self::PatientDelete
             | Self::PatientFormsEnabled => "Family",
             Self::AppointmentCreate
@@ -1347,6 +1355,22 @@ pub struct Patient {
     /// OD `patient.Premed`: the patient must be premedicated (PAC, halcion or
     /// similar) before treatment.
     pub premed: bool,
+    /// OD `patient.Preferred`: the name the patient prefers to be called.
+    pub preferred: String,
+    /// OD `patient.Salutation`.
+    pub salutation: String,
+    /// OD `patient.Language`.
+    pub language: String,
+    /// OD `patient.Country`.
+    pub country: String,
+    /// OD `patient.PreferConfirmMethod`.
+    pub prefer_confirm_method: ContactMethod,
+    /// OD `patient.PreferContactMethod`.
+    pub prefer_contact_method: ContactMethod,
+    /// OD `patient.PreferRecallMethod`.
+    pub prefer_recall_method: ContactMethod,
+    /// OD `patient.PreferContactConfidential`.
+    pub prefer_contact_confidential: ContactMethod,
 }
 
 impl Patient {
@@ -2665,6 +2689,78 @@ impl PronounPreferred {
     }
 }
 
+
+/// OD `ContactMethod`: how the practice should reach the patient.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum ContactMethod {
+    #[default]
+    None,
+    DoNotCall,
+    HomePhone,
+    WorkPhone,
+    WirelessPhone,
+    Email,
+    SeeNotes,
+    Mail,
+    TextMessage,
+}
+
+
+impl ContactMethod {
+    pub const ALL: [Self; 9] = [
+        Self::None,
+        Self::DoNotCall,
+        Self::HomePhone,
+        Self::WorkPhone,
+        Self::WirelessPhone,
+        Self::Email,
+        Self::SeeNotes,
+        Self::Mail,
+        Self::TextMessage,
+    ];
+
+    pub fn as_od(self) -> u8 {
+        match self {
+            Self::None => 0,
+            Self::DoNotCall => 1,
+            Self::HomePhone => 2,
+            Self::WorkPhone => 3,
+            Self::WirelessPhone => 4,
+            Self::Email => 5,
+            Self::SeeNotes => 6,
+            Self::Mail => 7,
+            Self::TextMessage => 8,
+        }
+    }
+
+    pub fn from_od(value: u8) -> Self {
+        match value {
+            1 => Self::DoNotCall,
+            2 => Self::HomePhone,
+            3 => Self::WorkPhone,
+            4 => Self::WirelessPhone,
+            5 => Self::Email,
+            6 => Self::SeeNotes,
+            7 => Self::Mail,
+            8 => Self::TextMessage,
+            _ => Self::None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::None => "None",
+            Self::DoNotCall => "Do not call",
+            Self::HomePhone => "Home phone",
+            Self::WorkPhone => "Work phone",
+            Self::WirelessPhone => "Mobile",
+            Self::Email => "Email",
+            Self::SeeNotes => "See notes",
+            Self::Mail => "Mail",
+            Self::TextMessage => "Text message",
+        }
+    }
+}
 /// An existing treatment on the clinical record, read from OD `procedurelog`.
 #[derive(Clone, Debug, Default)]
 pub struct RegistryTreatment {

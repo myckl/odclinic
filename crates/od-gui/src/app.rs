@@ -13853,6 +13853,87 @@ impl OdApp {
                         .small(),
                     );
                 }
+                let contact_parity_on = self.features.enabled(FeatureKey::PatientContactParity);
+                if contact_parity_on {
+                    ui.separator();
+                    ui.label(
+                        egui::RichText::new("CONTACT & PREFERENCES")
+                            .small()
+                            .color(theme::muted()),
+                    );
+                    ui.horizontal(|ui| {
+                        ui.label("Preferred");
+                        ui.text_edit_singleline(&mut patient.preferred);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Salutation");
+                        ui.text_edit_singleline(&mut patient.salutation);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Language ");
+                        ui.text_edit_singleline(&mut patient.language);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Country  ");
+                        ui.text_edit_singleline(&mut patient.country);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Confirm  ");
+                        egui::ComboBox::from_id_salt("patient_prefer_confirm")
+                            .selected_text(patient.prefer_confirm_method.label())
+                            .show_ui(ui, |ui| {
+                                for method in ContactMethod::ALL {
+                                    ui.selectable_value(
+                                        &mut patient.prefer_confirm_method,
+                                        method,
+                                        method.label(),
+                                    );
+                                }
+                            });
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Contact  ");
+                        egui::ComboBox::from_id_salt("patient_prefer_contact")
+                            .selected_text(patient.prefer_contact_method.label())
+                            .show_ui(ui, |ui| {
+                                for method in ContactMethod::ALL {
+                                    ui.selectable_value(
+                                        &mut patient.prefer_contact_method,
+                                        method,
+                                        method.label(),
+                                    );
+                                }
+                            });
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Recall   ");
+                        egui::ComboBox::from_id_salt("patient_prefer_recall")
+                            .selected_text(patient.prefer_recall_method.label())
+                            .show_ui(ui, |ui| {
+                                for method in ContactMethod::ALL {
+                                    ui.selectable_value(
+                                        &mut patient.prefer_recall_method,
+                                        method,
+                                        method.label(),
+                                    );
+                                }
+                            });
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Confident");
+                        egui::ComboBox::from_id_salt("patient_prefer_confidential")
+                            .selected_text(patient.prefer_contact_confidential.label())
+                            .show_ui(ui, |ui| {
+                                for method in ContactMethod::ALL {
+                                    ui.selectable_value(
+                                        &mut patient.prefer_contact_confidential,
+                                        method,
+                                        method.label(),
+                                    );
+                                }
+                            });
+                    });
+                }
                 if history_on && is_existing {
                     ui.separator();
                     ui.label("Correction reason (saved with the before-snapshot):");

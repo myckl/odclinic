@@ -275,6 +275,12 @@ fn seed(today: NaiveDate) -> Data {
     if let Some(patient) = patients.iter_mut().find(|patient| patient.pat_num == 1) {
         patient.med_urg_note = "Penicillin allergy — verify before prescribing.".into();
         patient.premed = true;
+        patient.preferred = "Johnny".into();
+        patient.salutation = "Mr.".into();
+        patient.language = "Amharic".into();
+        patient.country = "Ethiopia".into();
+        patient.prefer_contact_method = ContactMethod::Email;
+        patient.prefer_recall_method = ContactMethod::TextMessage;
     }
 
     let apt_rows = [
