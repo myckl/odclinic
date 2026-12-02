@@ -681,12 +681,19 @@ impl ScheduleBoard {
         actions: &mut Vec<BoardAction>,
     ) {
         let available_height = ui.available_height().max(360.0);
-        let pin_width = 168.0;
-        let side_width = if self.show_sidebar { 258.0 } else { 0.0 };
+        // Keep the agenda readable at narrow widths. The whole work surface
+        // scrolls horizontally instead of allowing fixed columns to escape
+        // the viewport and clip their labels/actions.
+        let pin_width = 184.0;
+        let side_width = if self.show_sidebar { 282.0 } else { 0.0 };
         let total_width = ui.available_width();
-        let grid_width = (total_width - pin_width - side_width - 12.0).max(360.0);
+        let grid_width = (total_width - pin_width - side_width - 24.0).max(520.0);
 
-        ui.horizontal(|ui| {
+        egui::ScrollArea::horizontal()
+            .id_salt("agenda_work_surface")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+            ui.horizontal(|ui| {
             ui.allocate_ui_with_layout(
                 Vec2::new(pin_width, available_height),
                 Layout::top_down(Align::Min),
@@ -703,7 +710,8 @@ impl ScheduleBoard {
                     );
                 },
             );
-            ui.add_space(6.0);
+            ui.separator();
+            ui.add_space(8.0);
             ui.allocate_ui_with_layout(
                 Vec2::new(grid_width, available_height),
                 Layout::top_down(Align::Min),
@@ -725,7 +733,8 @@ impl ScheduleBoard {
                 },
             );
             if self.show_sidebar {
-                ui.add_space(6.0);
+                ui.separator();
+                ui.add_space(8.0);
                 ui.allocate_ui_with_layout(
                     Vec2::new(side_width, available_height),
                     Layout::top_down(Align::Min),
@@ -743,6 +752,7 @@ impl ScheduleBoard {
                     },
                 );
             }
+            });
         });
     }
 
@@ -906,6 +916,13 @@ impl ScheduleBoard {
                 );
                 for (index, col) in cols.iter().enumerate() {
                     let x = GUTTER_WIDTH + index as f32 * col_width;
+                    ui.painter().line_segment(
+                        [
+                            Pos2::new(header.left() + x, header.top()),
+                            Pos2::new(header.left() + x, header.bottom()),
+                        ],
+                        Stroke::new(1.0, theme::line()),
+                    );
                     ui.painter().circle_filled(
                         header.min + Vec2::new(x + 11.0, 20.0),
                         4.5,
@@ -965,13 +982,17 @@ impl ScheduleBoard {
                     ui.painter().rect_filled(
                         col_rect,
                         0.0,
-                        ui.visuals().panel_fill.gamma_multiply(0.995),
+                        if index % 2 == 0 {
+                            ui.visuals().panel_fill.gamma_multiply(0.99)
+                        } else {
+                            ui.visuals().extreme_bg_color.gamma_multiply(0.985)
+                        },
                     );
                     ui.painter().line_segment(
-                        [col_rect.right_top(), col_rect.right_bottom()],
+                        [col_rect.left_top(), col_rect.left_bottom()],
                         Stroke::new(
-                            1.0,
-                            faded(ui.visuals().widgets.noninteractive.bg_stroke.color, 0.7),
+                            1.25,
+                            theme::line(),
                         ),
                     );
 
