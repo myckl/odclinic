@@ -100,6 +100,9 @@ pub enum FeatureKey {
     /// Expose patient contact & preference fields: preferred name, salutation,
     /// language, country and the OD contact-method preferences.
     PatientContactParity,
+    /// Expose employment, school and ward demographics: employer, employment note,
+    /// student status, school name, ward and admit/first-visit/deceased dates.
+    PatientDemographicsParity,
     PatientDelete,
     /// Printable patient intake/medical-history forms built from existing records.
     PatientFormsEnabled,
@@ -229,7 +232,7 @@ pub enum FeatureKey {
 }
 
 impl FeatureKey {
-    pub const ALL: [Self; 127] = [
+    pub const ALL: [Self; 128] = [
         Self::ModuleAppointments,
         Self::ModuleFamily,
         Self::ModuleAccount,
@@ -242,6 +245,7 @@ impl FeatureKey {
         Self::PatientEditParity,
         Self::PatientMedicalParity,
         Self::PatientContactParity,
+        Self::PatientDemographicsParity,
         Self::PatientDelete,
         Self::PatientFormsEnabled,
         Self::AppointmentCreate,
@@ -373,6 +377,7 @@ impl FeatureKey {
             Self::PatientEditParity => "patient_edit_parity",
             Self::PatientMedicalParity => "patient_medical_parity",
             Self::PatientContactParity => "patient_contact_parity",
+            Self::PatientDemographicsParity => "patient_demographics_parity",
             Self::PatientDelete => "patient_delete",
             Self::PatientFormsEnabled => "patient_forms_enabled",
             Self::AppointmentCreate => "appointment_create",
@@ -505,6 +510,7 @@ impl FeatureKey {
             Self::PatientEditParity => "Full patient editor fields",
             Self::PatientMedicalParity => "Medical alerts, ICE and pronoun",
             Self::PatientContactParity => "Contact & preferences",
+            Self::PatientDemographicsParity => "Employment, school & ward",
             Self::PatientDelete => "Delete patients",
             Self::PatientFormsEnabled => "Patient forms",
             Self::AppointmentCreate => "New appointments",
@@ -639,6 +645,7 @@ impl FeatureKey {
             Self::PatientEditParity => "Show the persisted OD patient fields kept out of the compact editor: address 2, work phone, billing type, chart number, SSN, Medicaid ID, status, clinic, county, site, grade level and treatment urgency. The SSN stays masked and is never written to the audit note. Guarantor is read-only because odclinic treats each patient as an individual account. On by default.",
             Self::PatientMedicalParity => "Show the rest of the persisted medical information in the clinical note editor: the urgent medical note and premedication flag from the patient row, and the emergency contact, eRx medication-history consent and preferred pronoun from patientnote. Editing also requires Edit clinical notes and conditions. OD writes require ODCLINIC_ALLOW_OD_WRITES=1.",
             Self::PatientContactParity => "Show patient contact and preference fields in the patient editor: preferred name, salutation, language, country and the OD contact-method preferences (confirm, contact, recall, confidential). On by default. OD writes require ODCLINIC_ALLOW_OD_WRITES=1.",
+            Self::PatientDemographicsParity => "Show patient employment, school and ward demographics in the patient editor: employer, employment note, student status, school name, ward and admit/first-visit/deceased dates. On by default. OD writes require ODCLINIC_ALLOW_OD_WRITES=1.",
             Self::PatientDelete => "Show the Delete patient button.",
             Self::PatientFormsEnabled => "Show printable patient intake/medical-history forms in Family. Forms are generated from existing patient, patientnote and disease rows, can be printed as HTML or saved as PDF, and are audited. On by default.",
             Self::AppointmentCreate => "Show the New appointment button.",
@@ -770,6 +777,7 @@ impl FeatureKey {
             | Self::PatientEdit
             | Self::PatientEditParity
             | Self::PatientContactParity
+            | Self::PatientDemographicsParity
             | Self::PatientDelete
             | Self::PatientFormsEnabled => "Family",
             Self::AppointmentCreate
@@ -1371,6 +1379,22 @@ pub struct Patient {
     pub prefer_recall_method: ContactMethod,
     /// OD `patient.PreferContactConfidential`.
     pub prefer_contact_confidential: ContactMethod,
+    /// OD `patient.EmployerNum`.
+    pub employer_num: Id,
+    /// OD `patient.EmploymentNote`.
+    pub employment_note: String,
+    /// OD `patient.StudentStatus`.
+    pub student_status: String,
+    /// OD `patient.SchoolName`.
+    pub school_name: String,
+    /// OD `patient.Ward`.
+    pub ward: String,
+    /// OD `patient.AdmitDate`.
+    pub admit_date: Option<NaiveDate>,
+    /// OD `patient.DateFirstVisit`.
+    pub date_first_visit: Option<NaiveDate>,
+    /// OD `patient.DateTimeDeceased`.
+    pub date_time_deceased: Option<NaiveDate>,
 }
 
 impl Patient {

@@ -156,6 +156,14 @@ const OD_COLUMNS: &[(&str, &str)] = &[
     ("patient", "PreferContactMethod"),
     ("patient", "PreferRecallMethod"),
     ("patient", "PreferContactConfidential"),
+    ("patient", "EmployerNum"),
+    ("patient", "EmploymentNote"),
+    ("patient", "StudentStatus"),
+    ("patient", "SchoolName"),
+    ("patient", "Ward"),
+    ("patient", "AdmitDate"),
+    ("patient", "DateFirstVisit"),
+    ("patient", "DateTimeDeceased"),
     ("appointment", "Priority"),
     ("appointment", "UnschedStatus"),
     ("histappointment", "HistUserNum"),
@@ -629,7 +637,7 @@ fn time(value: Option<String>) -> NaiveTime {
 
 // Open Dental `patient` has `Title` but no `Suffix`, and `DateTStamp` rather
 // than `DateCreated`. `Birthdate` is the exact OD spelling.
-const PATIENT_COLUMNS: &str = "PatNum,LName,FName,MiddleI,Title,CAST(Birthdate AS CHAR),Gender,HmPhone,WirelessPhone,Email,Address,City,State,Zip,ClinicNum,PriProv,CAST(DateTStamp AS CHAR),Address2,WkPhone,BillingType,ChartNumber,SSN,MedicaidID,PatStatus,COALESCE(County,''),SiteNum,GradeLevel,Urgency,PlannedIsDone,COALESCE(Guarantor,0),COALESCE(MedUrgNote,''),COALESCE(Premed,0),COALESCE(Preferred,''),COALESCE(Salutation,''),COALESCE(Language,''),COALESCE(Country,''),PreferConfirmMethod,PreferContactMethod,PreferRecallMethod,PreferContactConfidential";
+const PATIENT_COLUMNS: &str = "PatNum,LName,FName,MiddleI,Title,CAST(Birthdate AS CHAR),Gender,HmPhone,WirelessPhone,Email,Address,City,State,Zip,ClinicNum,PriProv,CAST(DateTStamp AS CHAR),Address2,WkPhone,BillingType,ChartNumber,SSN,MedicaidID,PatStatus,COALESCE(County,''),SiteNum,GradeLevel,Urgency,PlannedIsDone,COALESCE(Guarantor,0),COALESCE(MedUrgNote,''),COALESCE(Premed,0),COALESCE(Preferred,''),COALESCE(Salutation,''),COALESCE(Language,''),COALESCE(Country,''),PreferConfirmMethod,PreferContactMethod,PreferRecallMethod,PreferContactConfidential,EmployerNum,COALESCE(EmploymentNote,''),COALESCE(StudentStatus,''),COALESCE(SchoolName,''),COALESCE(Ward,''),AdmitDate,DateFirstVisit,DateTimeDeceased";
 
 /// The subset of OD `histappointment` columns needed to restore an appointment.
 const HIST_APPOINTMENT_COLUMNS: &str = "HistApptNum,HistUserNum,CAST(HistDateTStamp AS CHAR),HistApptAction,AptNum,PatNum,AptStatus,Pattern,TimeLocked,Op,Note,ProvNum,ClinicNum,CAST(AptDateTime AS CHAR),UnschedStatus,Priority";
@@ -829,6 +837,15 @@ fn encode_patient(patient: &Patient) -> String {
     put_num(&mut out, patient.prefer_contact_method.as_od());
     put_num(&mut out, patient.prefer_recall_method.as_od());
     put_num(&mut out, patient.prefer_contact_confidential.as_od());
+    // Appended with the employment/school/ward demographics.
+    put_num(&mut out, patient.employer_num);
+    put_field(&mut out, &patient.employment_note);
+    put_field(&mut out, &patient.student_status);
+    put_field(&mut out, &patient.school_name);
+    put_field(&mut out, &patient.ward);
+    put_opt_date(&mut out, patient.admit_date);
+    put_opt_date(&mut out, patient.date_first_visit);
+    put_opt_date(&mut out, patient.date_time_deceased);
     out
 }
 
@@ -878,6 +895,14 @@ fn decode_patient(input: &str) -> Result<Patient, String> {
         prefer_contact_method: ContactMethod::from_od(take_num::<i16>(input, &mut pos).unwrap_or(0) as u8),
         prefer_recall_method: ContactMethod::from_od(take_num::<i16>(input, &mut pos).unwrap_or(0) as u8),
         prefer_contact_confidential: ContactMethod::from_od(take_num::<i16>(input, &mut pos).unwrap_or(0) as u8),
+        employer_num: take_num(input, &mut pos).unwrap_or(0),
+        employment_note: take_field(input, &mut pos).unwrap_or_default(),
+        student_status: take_field(input, &mut pos).unwrap_or_default(),
+        school_name: take_field(input, &mut pos).unwrap_or_default(),
+        ward: take_field(input, &mut pos).unwrap_or_default(),
+        admit_date: take_opt_date(input, &mut pos).unwrap_or(None),
+        date_first_visit: take_opt_date(input, &mut pos).unwrap_or(None),
+        date_time_deceased: take_opt_date(input, &mut pos).unwrap_or(None),
     };
     if pos != input.len() {
         return Err("trailing data in patient snapshot".into());
@@ -1038,6 +1063,14 @@ fn map_patient(row: mysql::Row) -> Patient {
         prefer_contact_method: ContactMethod::from_od(cell_u32(&row, 37) as u8),
         prefer_recall_method: ContactMethod::from_od(cell_u32(&row, 38) as u8),
         prefer_contact_confidential: ContactMethod::from_od(cell_u32(&row, 39) as u8),
+        employer_num: cell_u32(&row, 40) as Id,
+        employment_note: s(cell_text(&row, 41)),
+        student_status: s(cell_text(&row, 42)),
+        school_name: s(cell_text(&row, 43)),
+        ward: s(cell_text(&row, 44)),
+        admit_date: date(cell_text(&row, 45)),
+        date_first_visit: date(cell_text(&row, 46)),
+        date_time_deceased: date(cell_text(&row, 47)),
     }
 }
 
@@ -1276,11 +1309,11 @@ impl Store for MySqlStore {
         let mut columns = "PatNum,LName,FName,MiddleI,Title,Birthdate,Gender,HmPhone,WirelessPhone,Email,\
                            Address,Address2,City,State,Zip,WkPhone,BillingType,ChartNumber,SSN,MedicaidID,\
                            PatStatus,County,SiteNum,GradeLevel,Urgency,PlannedIsDone,Guarantor,ClinicNum,PriProv,\
-                           MedUrgNote,Premed,Preferred,Salutation,Language,Country,PreferConfirmMethod,PreferContactMethod,PreferRecallMethod,PreferContactConfidential"
+                           MedUrgNote,Premed,Preferred,Salutation,Language,Country,PreferConfirmMethod,PreferContactMethod,PreferRecallMethod,PreferContactConfidential,\
+                           EmployerNum,EmploymentNote,StudentStatus,SchoolName,Ward,AdmitDate,DateFirstVisit,DateTimeDeceased"
             .to_string();
         let mut placeholders =
-            "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, ?,?,?,?,?,?,?,?"
-                .replace(' ', "")
+            "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?"
                 .to_string();
         let num = if patient.pat_num == 0 {
             // Let MySQL assign the auto-increment key.
@@ -1333,6 +1366,14 @@ impl Store for MySqlStore {
             Value::from(patient.prefer_contact_method.as_od() as u32),
             Value::from(patient.prefer_recall_method.as_od() as u32),
             Value::from(patient.prefer_contact_confidential.as_od() as u32),
+            Value::from(patient.employer_num),
+            Value::from(patient.employment_note.clone()),
+            Value::from(patient.student_status.clone()),
+            Value::from(patient.school_name.clone()),
+            Value::from(patient.ward.clone()),
+            Value::from(od_write_date(patient.admit_date)),
+            Value::from(od_write_date(patient.date_first_visit)),
+            Value::from(od_write_date(patient.date_time_deceased)),
         ];
         append_optional_column(
             &mut conn,
@@ -1376,7 +1417,10 @@ impl Store for MySqlStore {
              Premed=VALUES(Premed),Preferred=VALUES(Preferred),Salutation=VALUES(Salutation),\
              Language=VALUES(Language),Country=VALUES(Country),\
              PreferConfirmMethod=VALUES(PreferConfirmMethod),PreferContactMethod=VALUES(PreferContactMethod),\
-             PreferRecallMethod=VALUES(PreferRecallMethod),PreferContactConfidential=VALUES(PreferContactConfidential)"
+             PreferRecallMethod=VALUES(PreferRecallMethod),PreferContactConfidential=VALUES(PreferContactConfidential),\
+             EmployerNum=VALUES(EmployerNum),EmploymentNote=VALUES(EmploymentNote),StudentStatus=VALUES(StudentStatus),\
+             SchoolName=VALUES(SchoolName),Ward=VALUES(Ward),AdmitDate=VALUES(AdmitDate),\
+             DateFirstVisit=VALUES(DateFirstVisit),DateTimeDeceased=VALUES(DateTimeDeceased)"
         );
         conn.exec_drop(sql, params).map_err(|e| e.to_string())?;
         let saved_num = if patient.pat_num == 0 {

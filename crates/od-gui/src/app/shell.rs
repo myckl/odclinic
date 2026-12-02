@@ -341,6 +341,18 @@ impl OdApp {
             .birth_date
             .map(|date| date.format("%Y-%m-%d").to_string())
             .unwrap_or_default();
+        self.demographics_admit_text = patient
+            .admit_date
+            .map(|date| date.format("%Y-%m-%d").to_string())
+            .unwrap_or_default();
+        self.demographics_first_visit_text = patient
+            .date_first_visit
+            .map(|date| date.format("%Y-%m-%d").to_string())
+            .unwrap_or_default();
+        self.demographics_deceased_text = patient
+            .date_time_deceased
+            .map(|date| date.format("%Y-%m-%d").to_string())
+            .unwrap_or_default();
         self.patient_reason_text.clear();
         self.patient_edit = Some(patient);
         self.patient_edit_open = true;

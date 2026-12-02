@@ -1870,6 +1870,9 @@ struct OdApp {
     patient_edit: Option<Patient>,
     patient_edit_open: bool,
     birth_text: String,
+    demographics_admit_text: String,
+    demographics_first_visit_text: String,
+    demographics_deceased_text: String,
     /// Reason recorded with a patient correction snapshot.
     patient_reason_text: String,
     /// Port-local patient correction snapshots for the selected patient.
@@ -2302,6 +2305,9 @@ impl OdApp {
             patient_edit: None,
             patient_edit_open: false,
             birth_text: String::new(),
+            demographics_admit_text: String::new(),
+            demographics_first_visit_text: String::new(),
+            demographics_deceased_text: String::new(),
             patient_reason_text: String::new(),
             patient_corrections: Vec::new(),
             patient_history_open: false,
@@ -13544,6 +13550,7 @@ impl OdApp {
         let is_existing = patient.pat_num != 0;
         let history_on = self.features.enabled(FeatureKey::PatientCorrectionHistory);
         let parity_on = self.features.enabled(FeatureKey::PatientEditParity);
+        let demographics_parity_on = self.features.enabled(FeatureKey::PatientDemographicsParity);
         let mut billing_types = if parity_on {
             sorted_definitions(
                 &self.definitions,
@@ -13934,6 +13941,46 @@ impl OdApp {
                             });
                     });
                 }
+                if demographics_parity_on {
+                    ui.separator();
+                    ui.label(
+                        egui::RichText::new("EMPLOYMENT, SCHOOL & WARD")
+                            .small()
+                            .color(theme::muted()),
+                    );
+                    ui.horizontal(|ui| {
+                        ui.label("Employer #");
+                        ui.add(egui::DragValue::new(&mut patient.employer_num).speed(1.0));
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Employ note");
+                        ui.text_edit_singleline(&mut patient.employment_note);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Student  ");
+                        ui.text_edit_singleline(&mut patient.student_status);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("School   ");
+                        ui.text_edit_singleline(&mut patient.school_name);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Ward     ");
+                        ui.text_edit_singleline(&mut patient.ward);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Admit    ");
+                        ui.add(egui::TextEdit::singleline(&mut self.demographics_admit_text).hint_text("YYYY-MM-DD"));
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("First visit");
+                        ui.add(egui::TextEdit::singleline(&mut self.demographics_first_visit_text).hint_text("YYYY-MM-DD"));
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Deceased ");
+                        ui.add(egui::TextEdit::singleline(&mut self.demographics_deceased_text).hint_text("YYYY-MM-DD"));
+                    });
+                }
                 if history_on && is_existing {
                     ui.separator();
                     ui.label("Correction reason (saved with the before-snapshot):");
@@ -13961,6 +14008,48 @@ impl OdApp {
                         self.patient_edit = Some(patient);
                         self.patient_edit_open = true;
                         return;
+                    }
+                }
+            }
+
+            if demographics_parity_on {
+                if self.demographics_admit_text.trim().is_empty() {
+                    patient.admit_date = None;
+                } else {
+                    match NaiveDate::parse_from_str(self.demographics_admit_text.trim(), "%Y-%m-%d") {
+                        Ok(date) => patient.admit_date = Some(date),
+                        Err(e) => {
+                            self.error = Some(format!("Invalid admit date: {e}. Use YYYY-MM-DD."));
+                            self.patient_edit = Some(patient);
+                            self.patient_edit_open = true;
+                            return;
+                        }
+                    }
+                }
+                if self.demographics_first_visit_text.trim().is_empty() {
+                    patient.date_first_visit = None;
+                } else {
+                    match NaiveDate::parse_from_str(self.demographics_first_visit_text.trim(), "%Y-%m-%d") {
+                        Ok(date) => patient.date_first_visit = Some(date),
+                        Err(e) => {
+                            self.error = Some(format!("Invalid first-visit date: {e}. Use YYYY-MM-DD."));
+                            self.patient_edit = Some(patient);
+                            self.patient_edit_open = true;
+                            return;
+                        }
+                    }
+                }
+                if self.demographics_deceased_text.trim().is_empty() {
+                    patient.date_time_deceased = None;
+                } else {
+                    match NaiveDate::parse_from_str(self.demographics_deceased_text.trim(), "%Y-%m-%d") {
+                        Ok(date) => patient.date_time_deceased = Some(date),
+                        Err(e) => {
+                            self.error = Some(format!("Invalid deceased date: {e}. Use YYYY-MM-DD."));
+                            self.patient_edit = Some(patient);
+                            self.patient_edit_open = true;
+                            return;
+                        }
                     }
                 }
             }

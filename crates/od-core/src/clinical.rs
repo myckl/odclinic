@@ -181,6 +181,14 @@ pub fn patient_change_note(before: &Patient, after: &Patient) -> String {
         ("contact method", before.prefer_contact_method.label().to_string(), after.prefer_contact_method.label().to_string()),
         ("recall method", before.prefer_recall_method.label().to_string(), after.prefer_recall_method.label().to_string()),
         ("confidential contact", before.prefer_contact_confidential.label().to_string(), after.prefer_contact_confidential.label().to_string()),
+        ("employer", before.employer_num.to_string(), after.employer_num.to_string()),
+        ("employment note", before.employment_note.clone(), after.employment_note.clone()),
+        ("student status", before.student_status.clone(), after.student_status.clone()),
+        ("school", before.school_name.clone(), after.school_name.clone()),
+        ("ward", before.ward.clone(), after.ward.clone()),
+        ("admit date", format!("{:?}", before.admit_date), format!("{:?}", after.admit_date)),
+        ("first visit", format!("{:?}", before.date_first_visit), format!("{:?}", after.date_first_visit)),
+        ("deceased", format!("{:?}", before.date_time_deceased), format!("{:?}", after.date_time_deceased)),
     ];
     for (label, old, new) in pairs {
         if old != new {

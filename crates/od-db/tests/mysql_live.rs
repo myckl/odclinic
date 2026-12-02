@@ -385,6 +385,14 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
     patient.country = "ODCLINIC_COUNTRY".into();
     patient.prefer_contact_method = ContactMethod::Email;
     patient.prefer_recall_method = ContactMethod::TextMessage;
+    patient.employer_num = 0;
+    patient.employment_note = "ODCLINIC_EMP".into();
+    patient.student_status = "Y".into();
+    patient.school_name = "ODCLINIC_SCHOOL".into();
+    patient.ward = "ODCLINIC_WARD".into();
+    patient.admit_date = NaiveDate::from_ymd_opt(2024, 1, 1);
+    patient.date_first_visit = NaiveDate::from_ymd_opt(2023, 1, 1);
+    patient.date_time_deceased = None;
     store
         .upsert_patient(&patient)
         .expect("store upsert_patient failed under AllowOdWrites");
@@ -426,6 +434,16 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
             (pat_num,),
         )
         .expect("patient contact readback failed");
+
+    let demographics_read: Option<(i64, String, String, String, String, String, String, String)> = conn
+        .exec_first(
+            "SELECT EmployerNum,COALESCE(EmploymentNote,''),COALESCE(StudentStatus,''),\
+             COALESCE(SchoolName,''),COALESCE(Ward,''),COALESCE(CAST(AdmitDate AS CHAR),''),\
+             COALESCE(CAST(DateFirstVisit AS CHAR),''),COALESCE(CAST(DateTimeDeceased AS CHAR),'') \
+             FROM patient WHERE PatNum = ?",
+            (pat_num,),
+        )
+        .expect("patient demographics readback failed");
 
     store
         .delete_patient(pat_num)
@@ -519,6 +537,25 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
     assert_eq!(read_recall, 8);
     assert_eq!(read_confirm, 0);
     assert_eq!(read_confidential, 0);
+
+    let (
+        read_employer,
+        read_employment_note,
+        read_student_status,
+        read_school_name,
+        read_ward,
+        read_admit,
+        read_first_visit,
+        read_deceased,
+    ) = demographics_read.expect("patient demographics fields missing on readback");
+    assert_eq!(read_employer, 0);
+    assert_eq!(read_employment_note, "ODCLINIC_EMP");
+    assert_eq!(read_student_status, "Y");
+    assert_eq!(read_school_name, "ODCLINIC_SCHOOL");
+    assert_eq!(read_ward, "ODCLINIC_WARD");
+    assert_eq!(read_admit, "2024-01-01");
+    assert_eq!(read_first_visit, "2023-01-01");
+    assert_eq!(read_deceased, "0001-01-01 00:00:00");
 
     let (read_confirmed, read_apt_user, read_apt_hash) =
         appointment_read.expect("inserted appointment missing on readback");

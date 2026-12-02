@@ -281,6 +281,14 @@ fn seed(today: NaiveDate) -> Data {
         patient.country = "Ethiopia".into();
         patient.prefer_contact_method = ContactMethod::Email;
         patient.prefer_recall_method = ContactMethod::TextMessage;
+        patient.employer_num = 0;
+        patient.employment_note = "Works at clinic".into();
+        patient.student_status = "N".into();
+        patient.school_name = "Addis Ababa University".into();
+        patient.ward = "Ward 3".into();
+        patient.admit_date = NaiveDate::from_ymd_opt(2024, 1, 1);
+        patient.date_first_visit = NaiveDate::from_ymd_opt(2023, 6, 1);
+        patient.date_time_deceased = None;
     }
 
     let apt_rows = [

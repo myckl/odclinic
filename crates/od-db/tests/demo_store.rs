@@ -1568,6 +1568,21 @@ fn demo_store_round_trips_patient_contact_preferences() {
     assert_eq!(reread.prefer_contact_method, ContactMethod::TextMessage);
 }
 #[test]
+fn demo_store_round_trips_patient_demographics() {
+    let store = Backend::Demo(seeded());
+    let mut patient = store.get_patient(1).unwrap().unwrap();
+    assert_eq!(patient.school_name, "Addis Ababa University");
+    patient.employment_note = "Updated".into();
+    patient.ward = "Ward 5".into();
+    patient.admit_date = NaiveDate::from_ymd_opt(2025, 2, 2);
+    store.upsert_patient(&patient).unwrap();
+
+    let reread = store.get_patient(1).unwrap().unwrap();
+    assert_eq!(reread.employment_note, "Updated");
+    assert_eq!(reread.ward, "Ward 5");
+    assert_eq!(reread.admit_date, NaiveDate::from_ymd_opt(2025, 2, 2));
+}
+#[test]
 fn demo_store_adds_and_updates_disease_rows() {
     let store = Backend::Demo(seeded());
     let def_num = store.list_disease_defs().unwrap()[0].disease_def_num;

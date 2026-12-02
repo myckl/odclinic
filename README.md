@@ -407,7 +407,12 @@ permissions `PaymentCreate=15`, `PaymentEdit=16`, `AdjustmentCreate=17`,
   & preferences** (`patient_contact_parity`, on by default, Family). Editing
   still needs the OD Patient Edit permission; OD writes require
   `ODCLINIC_ALLOW_OD_WRITES=1`.
-* **Account/billing:** OD-sourced detailed balance (charges + adjustments −
+* **Patient employment, school & ward:** Family → Edit patient also exposes OD
+  `EmployerNum`, `EmploymentNote`, `StudentStatus`, `SchoolName`, `Ward`,
+  `AdmitDate`, `DateFirstVisit` and `DateTimeDeceased` behind **Patient
+  employment, school & ward** (`patient_demographics_parity`, on by default,
+  Family). Editing still needs the OD Patient Edit permission; OD writes
+  require `ODCLINIC_ALLOW_OD_WRITES=1`.
   paysplits − received insurance, estimates shown separately), ledger of
   procedures/adjustments/paysplits, read-only claim and statement views, and
   write-capable **Record adjustment** / **Record payment** dialogs gated by the
