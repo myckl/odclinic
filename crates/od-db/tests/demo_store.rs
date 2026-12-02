@@ -1499,15 +1499,25 @@ fn demo_store_edits_patient_note_without_touching_fam_financial() {
 
     let original = store.get_patient_note(1).unwrap().unwrap();
     assert_eq!(original.fam_financial, "Self-pay");
+    assert_eq!(original.pronoun, PronounPreferred::SheHer);
+    assert!(original.shares_medication_history());
     let mut updated = original.clone();
     updated.medical = "Updated medical summary".into();
     updated.medical_company = "Asthma".into();
+    updated.ice_name = "Sam Alvarez".into();
+    updated.ice_phone = "555-0199".into();
+    updated.pronoun = PronounPreferred::TheyThem;
+    updated.set_shares_medication_history(false);
     updated.fam_financial = "SHOULD NOT CHANGE".into();
     store.upsert_patient_note(&updated).unwrap();
 
     let reread = store.get_patient_note(1).unwrap().unwrap();
     assert_eq!(reread.medical, "Updated medical summary");
     assert_eq!(reread.medical_company, "Asthma");
+    assert_eq!(reread.ice_name, "Sam Alvarez");
+    assert_eq!(reread.ice_phone, "555-0199");
+    assert_eq!(reread.pronoun, PronounPreferred::TheyThem);
+    assert!(!reread.shares_medication_history());
     assert_eq!(reread.fam_financial, "Self-pay");
 
     store
@@ -1520,6 +1530,21 @@ fn demo_store_edits_patient_note_without_touching_fam_financial() {
     let new = store.get_patient_note(4).unwrap().unwrap();
     assert_eq!(new.medical, "New patient history");
     assert!(new.fam_financial.is_empty());
+}
+
+#[test]
+fn demo_store_round_trips_patient_medical_alerts() {
+    let store = Backend::Demo(seeded());
+    let mut patient = store.get_patient(1).unwrap().unwrap();
+    assert!(patient.premed, "seeded patient should carry a premed flag");
+    assert!(!patient.med_urg_note.is_empty());
+    patient.med_urg_note = "Anticoagulant; check INR.".into();
+    patient.premed = false;
+    store.upsert_patient(&patient).unwrap();
+
+    let reread = store.get_patient(1).unwrap().unwrap();
+    assert_eq!(reread.med_urg_note, "Anticoagulant; check INR.");
+    assert!(!reread.premed);
 }
 
 #[test]

@@ -21,8 +21,8 @@ pub mod treatment_plan;
 
 pub use clinical::{
     appointment_change_note, appointment_procedures, is_waitlist, parse_appointment_datetime,
-    parse_appointment_length, patient_change_note, pattern_for_length, restore_appointment,
-    schedule_from_waitlist, validate_procedure, waitlist_appointments,
+    parse_appointment_length, patient_change_note, patient_note_change_note, pattern_for_length,
+    restore_appointment, schedule_from_waitlist, validate_procedure, waitlist_appointments,
     waitlist_status_definitions, waitlist_status_name,
 };
 pub use definitions::{

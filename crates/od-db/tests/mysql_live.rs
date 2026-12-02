@@ -57,7 +57,8 @@ use od_domain::{
     CommLog, CommLogDirection, CommLogMode, Disease, DiscountPlan, DiscountPlanSub, Gender,
     JournalEntry, LabCase, LabCaseStage, Patient, PatientCorrection, PatientNote, PayPlan,
     PayPlanCharge, PayPlanChargeType, Payment, PaymentAllocation, PaymentTarget, PaySplit, Pref,
-    Procedure, ProcedureStatus, ProcNote, ProblemStatus, Recall, RecallPriority, Statement,
+    Procedure, ProcedureStatus, ProcNote, ProblemStatus, PronounPreferred, Recall, RecallPriority,
+    Statement,
     SupplyDispense, TreatPlan, TreatPlanLine, TreatPlanStatus,
 };
 
@@ -376,6 +377,8 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
     patient.grade_level = 6;
     patient.urgency = 3;
     patient.clinic_num = 0;
+    patient.med_urg_note = "ODCLINIC_WAVE0_ALERT".into();
+    patient.premed = true;
     store
         .upsert_patient(&patient)
         .expect("store upsert_patient failed under AllowOdWrites");
@@ -387,10 +390,23 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
             (pat_num,),
         )
         .expect("patient readback failed");
-    let parity_read: Option<(String, String, String, String, String, i64, i32, i32, i64)> = conn
+    let parity_read: Option<(
+        String,
+        String,
+        String,
+        String,
+        String,
+        i64,
+        i32,
+        i32,
+        i64,
+        String,
+        i32,
+    )> = conn
         .exec_first(
             "SELECT COALESCE(Address2,''),COALESCE(WkPhone,''),COALESCE(SSN,''),\
-             COALESCE(MedicaidID,''),COALESCE(County,''),SiteNum,GradeLevel,Urgency,ClinicNum \
+             COALESCE(MedicaidID,''),COALESCE(County,''),SiteNum,GradeLevel,Urgency,ClinicNum,\
+             COALESCE(MedUrgNote,''),Premed \
              FROM patient WHERE PatNum = ?",
             (pat_num,),
         )
@@ -456,6 +472,8 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
         read_grade,
         read_urgency,
         read_clinic,
+        read_med_urg_note,
+        read_premed,
     ) = parity_read.expect("patient parity fields missing on readback");
     assert_eq!(read_address2, "Suite 4");
     assert_eq!(read_wk_phone, "555-0102");
@@ -466,6 +484,8 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
     assert_eq!(read_grade, 6);
     assert_eq!(read_urgency, 3);
     assert_eq!(read_clinic, 0);
+    assert_eq!(read_med_urg_note, "ODCLINIC_WAVE0_ALERT");
+    assert_eq!(read_premed, 1);
 
     let (read_confirmed, read_apt_user, read_apt_hash) =
         appointment_read.expect("inserted appointment missing on readback");
@@ -6220,29 +6240,49 @@ fn mysql_wave3_clinical_record_edit_is_gated_and_od_shaped() {
         Option<String>,
         Option<String>,
         Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<i32>,
+        Option<i32>,
     );
     let original: Option<NoteBackup> = conn
         .exec_first(
-            "SELECT Medical,Treatment,Service,MedicalComp,FamFinancial \
+            "SELECT Medical,Treatment,Service,MedicalComp,FamFinancial, \
+             COALESCE(ICEName,''),COALESCE(ICEPhone,''),COALESCE(Consent,0),COALESCE(Pronoun,0) \
              FROM patientnote WHERE PatNum = ?",
             (pat_num,),
         )
         .expect("could not back up the patient's OD chart note");
     let had_note = original.is_some();
-    let (orig_medical, orig_treatment, orig_service, orig_company, orig_fam) =
-        original.clone().unwrap_or_default();
+    let (
+        orig_medical,
+        orig_treatment,
+        orig_service,
+        orig_company,
+        orig_fam,
+        orig_ice_name,
+        orig_ice_phone,
+        orig_consent,
+        orig_pronoun,
+    ) = original.clone().unwrap_or_default();
 
     let stamp = high_fixture_num(45);
     let medical = format!("ODCLINIC_WAVE3_MED_{stamp}");
     let treatment = format!("ODCLINIC_WAVE3_TREAT_{stamp}");
     let service = format!("ODCLINIC_WAVE3_SERVICE_{stamp}");
     let company = format!("ODCLINIC_WAVE3_HISTORY_{stamp}");
+    let ice_name = format!("ODCLINIC_WAVE3_ICE_{stamp}");
+    let ice_phone = format!("555-{stamp}");
     let note = PatientNote {
         pat_num,
         medical: medical.clone(),
         treatment: treatment.clone(),
         service: service.clone(),
         medical_company: company.clone(),
+        ice_name: ice_name.clone(),
+        ice_phone: ice_phone.clone(),
+        consent: PatientNote::CONSENT_SHARE_MEDICATION_HISTORY_ERX,
+        pronoun: PronounPreferred::TheyThem,
         // This field belongs to OD's family note. A write that changed it would
         // break the port's one-patient-per-chart rule.
         fam_financial: "SHOULD NOT CHANGE".into(),
@@ -6256,7 +6296,8 @@ fn mysql_wave3_clinical_record_edit_is_gated_and_od_shaped() {
         .expect("written patientnote missing");
     let db_note: Option<NoteBackup> = conn
         .exec_first(
-            "SELECT Medical,Treatment,Service,MedicalComp,FamFinancial \
+            "SELECT Medical,Treatment,Service,MedicalComp,FamFinancial, \
+             COALESCE(ICEName,''),COALESCE(ICEPhone,''),COALESCE(Consent,0),COALESCE(Pronoun,0) \
              FROM patientnote WHERE PatNum = ?",
             (pat_num,),
         )
@@ -6314,13 +6355,18 @@ fn mysql_wave3_clinical_record_edit_is_gated_and_od_shaped() {
     let note_cleanup = if had_note {
         conn.exec_drop(
             "UPDATE patientnote SET Medical = ?, Treatment = ?, Service = ?, \
-             MedicalComp = ?, FamFinancial = ? WHERE PatNum = ?",
+             MedicalComp = ?, FamFinancial = ?, ICEName = ?, ICEPhone = ?, \
+             Consent = ?, Pronoun = ? WHERE PatNum = ?",
             (
                 orig_medical.clone(),
                 orig_treatment.clone(),
                 orig_service.clone(),
                 orig_company.clone(),
                 orig_fam.clone(),
+                orig_ice_name.clone(),
+                orig_ice_phone.clone(),
+                orig_consent.unwrap_or(0),
+                orig_pronoun.unwrap_or(0),
                 pat_num,
             ),
         )
@@ -6340,12 +6386,20 @@ fn mysql_wave3_clinical_record_edit_is_gated_and_od_shaped() {
     assert_eq!(note_read.treatment, treatment);
     assert_eq!(note_read.service, service);
     assert_eq!(note_read.medical_company, company);
+    assert_eq!(note_read.ice_name, ice_name);
+    assert_eq!(note_read.ice_phone, ice_phone);
+    assert!(note_read.shares_medication_history());
+    assert_eq!(note_read.pronoun, PronounPreferred::TheyThem);
     assert_eq!(note_read.fam_financial, orig_fam.clone().unwrap_or_default());
     let db_note = db_note.expect("written patientnote missing on direct read-back");
     assert_eq!(db_note.0.as_deref(), Some(medical.as_str()));
     assert_eq!(db_note.1.as_deref(), Some(treatment.as_str()));
     assert_eq!(db_note.2.as_deref(), Some(service.as_str()));
     assert_eq!(db_note.3.as_deref(), Some(company.as_str()));
+    assert_eq!(db_note.5.as_deref(), Some(ice_name.as_str()));
+    assert_eq!(db_note.6.as_deref(), Some(ice_phone.as_str()));
+    assert_eq!(db_note.7, Some(1));
+    assert_eq!(db_note.8, Some(3));
     if had_note {
         assert_eq!(db_note.4, orig_fam, "OD family note was changed by a chart edit");
     } else {

@@ -42,6 +42,7 @@ use od_core::{
     ledger_tie_out_report, month_bounds, new_patient_report, next_definition_order,
     next_journal_transaction_num, parse_appointment_datetime, parse_appointment_length,
     patient_badges_on_date, patient_balance, patient_change_note, patient_label_addresses,
+    patient_note_change_note,
     PatientBadge,
     patient_portion_uncollected_report, patients_report, pattern_for_length,
     pay_plan_charge_applications_report, pay_plan_detail_report, pay_sheet_report,
@@ -2027,6 +2028,14 @@ struct OdApp {
     clinical_note_treatment: String,
     clinical_note_service: String,
     clinical_note_company: String,
+    // Patient medical parity fields: the alert and premed flag live on the
+    // patient row; ICE, consent and pronoun live on patientnote.
+    clinical_note_ice_name: String,
+    clinical_note_ice_phone: String,
+    clinical_note_consent: bool,
+    clinical_note_pronoun: PronounPreferred,
+    clinical_note_med_urg_note: String,
+    clinical_note_premed: bool,
     condition_open: bool,
     condition_edit_num: Id,
     condition_pat_num: Id,
@@ -2415,6 +2424,12 @@ impl OdApp {
             clinical_note_treatment: String::new(),
             clinical_note_service: String::new(),
             clinical_note_company: String::new(),
+            clinical_note_ice_name: String::new(),
+            clinical_note_ice_phone: String::new(),
+            clinical_note_consent: false,
+            clinical_note_pronoun: PronounPreferred::None,
+            clinical_note_med_urg_note: String::new(),
+            clinical_note_premed: false,
             condition_open: false,
             condition_edit_num: 0,
             condition_pat_num: 0,
@@ -4491,6 +4506,22 @@ impl OdApp {
                         ui.separator();
                         ui.heading("Clinical notes");
                         let note = self.registry_note.clone();
+                        if self.features.enabled(FeatureKey::PatientMedicalParity) {
+                            if let Some(patient) = &patient {
+                                if !patient.med_urg_note.trim().is_empty() {
+                                    ui.colored_label(
+                                        egui::Color32::from_rgb(190, 40, 40),
+                                        format!("Medical alert: {}", patient.med_urg_note),
+                                    );
+                                }
+                                if patient.premed {
+                                    ui.colored_label(
+                                        egui::Color32::from_rgb(190, 40, 40),
+                                        "Premedication required before treatment",
+                                    );
+                                }
+                            }
+                        }
                         if let Some(note) = &note {
                             ui.label(format!("Medical: {}", note.medical));
                             ui.label(format!("Treatment: {}", note.treatment));
@@ -4499,6 +4530,23 @@ impl OdApp {
                             }
                             if !note.medical_company.trim().is_empty() {
                                 ui.label(format!("Medical history: {}", note.medical_company));
+                            }
+                            if self.features.enabled(FeatureKey::PatientMedicalParity) {
+                                if !note.ice_name.trim().is_empty()
+                                    || !note.ice_phone.trim().is_empty()
+                                {
+                                    ui.label(format!(
+                                        "Emergency contact: {} {}",
+                                        note.ice_name.trim(),
+                                        note.ice_phone.trim()
+                                    ));
+                                }
+                                if note.pronoun != PronounPreferred::None {
+                                    ui.label(format!(
+                                        "Preferred pronoun: {}",
+                                        note.pronoun.label()
+                                    ));
+                                }
                             }
                         } else {
                             ui.label("No patient note (OD patientnote).");
@@ -4725,10 +4773,22 @@ impl OdApp {
         }
         if let Some(note) = edit_note {
             self.clinical_note_pat_num = pat_num;
+            self.clinical_note_ice_name = note.ice_name.clone();
+            self.clinical_note_ice_phone = note.ice_phone.clone();
+            self.clinical_note_consent = note.shares_medication_history();
+            self.clinical_note_pronoun = note.pronoun;
             self.clinical_note_medical = note.medical;
             self.clinical_note_treatment = note.treatment;
             self.clinical_note_service = note.service;
             self.clinical_note_company = note.medical_company;
+            let current = self
+                .patients
+                .iter()
+                .find(|patient| patient.pat_num == pat_num);
+            self.clinical_note_med_urg_note = current
+                .map(|patient| patient.med_urg_note.clone())
+                .unwrap_or_default();
+            self.clinical_note_premed = current.map(|patient| patient.premed).unwrap_or(false);
             self.clinical_note_open = true;
         }
 
@@ -14820,22 +14880,43 @@ impl OdApp {
         self.condition_open = true;
     }
 
-    /// Edit the four chart-owned OD `patientnote` fields. `FamFinancial` is
-    /// deliberately not offered: this port never shares a family/guarantor note.
+    /// Edit the chart-owned OD `patientnote` fields plus the medical parity
+    /// fields (urgent note/premed on patient, ICE/consent/pronoun on note).
     fn clinical_note_window(&mut self, ctx: &egui::Context) {
         if !self.clinical_note_open || !self.features.enabled(FeatureKey::ClinicalRecordEdit) {
             return;
         }
         let pat_num = self.clinical_note_pat_num;
         let patient = patient_name(&self.patients, pat_num);
+        let medical_parity = self.features.enabled(FeatureKey::PatientMedicalParity);
         let mut save = false;
         let mut cancel = false;
+        let before_patient = self
+            .patients
+            .iter()
+            .find(|p| p.pat_num == pat_num)
+            .cloned();
         theme::AppWindow::new("Clinical notes — Edit")
             .open(&mut self.clinical_note_open)
             .resizable(true)
-            .default_width(480.0)
+            .default_width(520.0)
             .show(ctx, |ui| {
                 ui.label(format!("{patient} · chart #{pat_num}"));
+                if medical_parity {
+                    ui.separator();
+                    ui.strong("Medical alerts (patient)");
+                    ui.label("Urgent medical note (shown as an alert in OD)");
+                    ui.add(
+                        egui::TextEdit::multiline(&mut self.clinical_note_med_urg_note)
+                            .desired_rows(2)
+                            .hint_text("Penicillin allergy, anticoagulant, etc.…"),
+                    );
+                    ui.checkbox(
+                        &mut self.clinical_note_premed,
+                        "Patient must be premedicated before treatment (PAC/halcion or similar)",
+                    );
+                }
+                ui.separator();
                 ui.label("Medical summary");
                 ui.add(
                     egui::TextEdit::multiline(&mut self.clinical_note_medical)
@@ -14860,6 +14941,36 @@ impl OdApp {
                         .desired_rows(3)
                         .hint_text("Notes shown below the tooth chart…"),
                 );
+                if medical_parity {
+                    ui.separator();
+                    ui.strong("Emergency contact (patient note)");
+                    ui.horizontal(|ui| {
+                        ui.label("Name");
+                        ui.add(egui::TextEdit::singleline(&mut self.clinical_note_ice_name).desired_width(220.0));
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Phone");
+                        ui.add(egui::TextEdit::singleline(&mut self.clinical_note_ice_phone).desired_width(220.0));
+                    });
+                    ui.checkbox(
+                        &mut self.clinical_note_consent,
+                        "Patient consents to sharing medication history with eRx (DoseSpot)",
+                    );
+                    ui.horizontal(|ui| {
+                        ui.label("Preferred pronoun");
+                        egui::ComboBox::from_id_salt("clinical_note_pronoun")
+                            .selected_text(self.clinical_note_pronoun.label())
+                            .show_ui(ui, |ui| {
+                                for pronoun in PronounPreferred::ALL {
+                                    ui.selectable_value(
+                                        &mut self.clinical_note_pronoun,
+                                        pronoun,
+                                        pronoun.label(),
+                                    );
+                                }
+                            });
+                    });
+                }
                 ui.horizontal(|ui| {
                     save = ui.button("Save notes").clicked();
                     cancel = ui.button("Cancel").clicked();
@@ -14869,32 +14980,73 @@ impl OdApp {
             self.clinical_note_open = false;
         }
         if save {
-            let mut note = self
+            let note_before = self
                 .store
                 .get_patient_note(pat_num)
                 .unwrap_or_default()
                 .unwrap_or_default();
+            let mut note = note_before.clone();
             note.pat_num = pat_num;
             note.medical = self.clinical_note_medical.trim().to_string();
             note.medical_company = self.clinical_note_company.trim().to_string();
             note.service = self.clinical_note_service.trim().to_string();
             note.treatment = self.clinical_note_treatment.trim().to_string();
-            match self.store.upsert_patient_note(&note) {
-                Ok(()) => {
-                    self.clinical_note_open = false;
-                    self.notice = Some("Clinical notes saved".into());
-                    self.error = None;
-                    self.audit_if(
-                        FeatureKey::AuditPatientChanges,
-                        Permission::PATIENT_EDIT,
-                        pat_num,
-                        "Clinical notes edited in registry".into(),
-                    );
-                    self.reload_registry(pat_num);
-                    self.refresh();
-                }
-                Err(err) => self.error = Some(err),
+            if medical_parity {
+                note.ice_name = self.clinical_note_ice_name.trim().to_string();
+                note.ice_phone = self.clinical_note_ice_phone.trim().to_string();
+                note.set_shares_medication_history(self.clinical_note_consent);
+                note.pronoun = self.clinical_note_pronoun;
             }
+            if let Err(err) = self.store.upsert_patient_note(&note) {
+                self.error = Some(err);
+                return;
+            }
+            if medical_parity {
+                if let Some(before) = before_patient.as_ref() {
+                    let alert_changed = before.med_urg_note
+                        != self.clinical_note_med_urg_note.trim()
+                        || before.premed != self.clinical_note_premed;
+                    if alert_changed {
+                        let mut patient = before.clone();
+                        patient.med_urg_note = self.clinical_note_med_urg_note.trim().to_string();
+                        patient.premed = self.clinical_note_premed;
+                        match self.store.upsert_patient(&patient) {
+                            Ok(_) => {
+                                self.audit_if(
+                                    FeatureKey::AuditPatientChanges,
+                                    Permission::PATIENT_EDIT,
+                                    pat_num,
+                                    patient_change_note(before, &patient),
+                                );
+                            }
+                            Err(err) => {
+                                self.error = Some(err);
+                                self.reload_registry(pat_num);
+                                self.refresh();
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+            self.clinical_note_open = false;
+            self.notice = Some("Clinical notes saved".into());
+            self.error = None;
+            if note_before != note {
+                let audit = if medical_parity {
+                    patient_note_change_note(&note_before, &note)
+                } else {
+                    "Clinical notes edited in registry".into()
+                };
+                self.audit_if(
+                    FeatureKey::AuditPatientChanges,
+                    Permission::PATIENT_EDIT,
+                    pat_num,
+                    audit,
+                );
+            }
+            self.reload_registry(pat_num);
+            self.refresh();
         }
     }
 

@@ -146,6 +146,8 @@ const OD_COLUMNS: &[(&str, &str)] = &[
     ("patient", "PlannedIsDone"),
     ("patient", "WkPhone"),
     ("patient", "Address2"),
+    ("patient", "MedUrgNote"),
+    ("patient", "Premed"),
     ("appointment", "Priority"),
     ("appointment", "UnschedStatus"),
     ("histappointment", "HistUserNum"),
@@ -619,7 +621,7 @@ fn time(value: Option<String>) -> NaiveTime {
 
 // Open Dental `patient` has `Title` but no `Suffix`, and `DateTStamp` rather
 // than `DateCreated`. `Birthdate` is the exact OD spelling.
-const PATIENT_COLUMNS: &str = "PatNum,LName,FName,MiddleI,Title,CAST(Birthdate AS CHAR),Gender,HmPhone,WirelessPhone,Email,Address,City,State,Zip,ClinicNum,PriProv,CAST(DateTStamp AS CHAR),Address2,WkPhone,BillingType,ChartNumber,SSN,MedicaidID,PatStatus,COALESCE(County,''),SiteNum,GradeLevel,Urgency,PlannedIsDone,COALESCE(Guarantor,0)";
+const PATIENT_COLUMNS: &str = "PatNum,LName,FName,MiddleI,Title,CAST(Birthdate AS CHAR),Gender,HmPhone,WirelessPhone,Email,Address,City,State,Zip,ClinicNum,PriProv,CAST(DateTStamp AS CHAR),Address2,WkPhone,BillingType,ChartNumber,SSN,MedicaidID,PatStatus,COALESCE(County,''),SiteNum,GradeLevel,Urgency,PlannedIsDone,COALESCE(Guarantor,0),COALESCE(MedUrgNote,''),COALESCE(Premed,0)";
 
 /// The subset of OD `histappointment` columns needed to restore an appointment.
 const HIST_APPOINTMENT_COLUMNS: &str = "HistApptNum,HistUserNum,CAST(HistDateTStamp AS CHAR),HistApptAction,AptNum,PatNum,AptStatus,Pattern,TimeLocked,Op,Note,ProvNum,ClinicNum,CAST(AptDateTime AS CHAR),UnschedStatus,Priority";
@@ -806,6 +808,10 @@ fn encode_patient(patient: &Patient) -> String {
     // Appended so older persisted patient blobs still decode with a zero
     // guarantor (which means "self") instead of failing.
     put_num(&mut out, patient.guarantor);
+    // Appended with the medical-parity fields; older snapshots simply lack
+    // these trailing fields and decode to their defaults.
+    put_field(&mut out, &patient.med_urg_note);
+    put_num(&mut out, u8::from(patient.premed));
     out
 }
 
@@ -844,6 +850,9 @@ fn decode_patient(input: &str) -> Result<Patient, String> {
         planned_is_done: take_num::<i16>(input, &mut pos)? != 0,
         // Snapshots written before this field existed simply decode as 0.
         guarantor: take_num(input, &mut pos).unwrap_or(0),
+        // Older snapshots end here; missing trailing medical fields are default.
+        med_urg_note: take_field(input, &mut pos).unwrap_or_default(),
+        premed: take_num::<i16>(input, &mut pos).unwrap_or(0) != 0,
     };
     if pos != input.len() {
         return Err("trailing data in patient snapshot".into());
@@ -994,6 +1003,8 @@ fn map_patient(row: mysql::Row) -> Patient {
         grade_level: cell_u32(&row, 26) as i8,
         urgency: cell_u32(&row, 27) as i8,
         planned_is_done: cell_u32(&row, 28) != 0,
+        med_urg_note: s(cell_text(&row, 30)),
+        premed: cell_u32(&row, 31) != 0,
     }
 }
 
@@ -1231,10 +1242,11 @@ impl Store for MySqlStore {
         // reproduce CDT.dll. The write policy gate is what makes that safe.
         let mut columns = "PatNum,LName,FName,MiddleI,Title,Birthdate,Gender,HmPhone,WirelessPhone,Email,\
                            Address,Address2,City,State,Zip,WkPhone,BillingType,ChartNumber,SSN,MedicaidID,\
-                           PatStatus,County,SiteNum,GradeLevel,Urgency,PlannedIsDone,Guarantor,ClinicNum,PriProv"
+                           PatStatus,County,SiteNum,GradeLevel,Urgency,PlannedIsDone,Guarantor,ClinicNum,PriProv,\
+                           MedUrgNote,Premed"
             .to_string();
         let mut placeholders =
-            "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?".to_string();
+            "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?".to_string();
         let num = if patient.pat_num == 0 {
             // Let MySQL assign the auto-increment key.
             0
@@ -1276,6 +1288,8 @@ impl Store for MySqlStore {
             Value::from(patient.guarantor),
             Value::from(patient.clinic_num),
             Value::from(patient.primary_provider_num),
+            Value::from(patient.med_urg_note.clone()),
+            Value::from(patient.premed as u8),
         ];
         append_optional_column(
             &mut conn,
@@ -1315,7 +1329,8 @@ impl Store for MySqlStore {
              SSN=VALUES(SSN),MedicaidID=VALUES(MedicaidID),PatStatus=VALUES(PatStatus),\
              County=VALUES(County),SiteNum=VALUES(SiteNum),GradeLevel=VALUES(GradeLevel),\
              Urgency=VALUES(Urgency),PlannedIsDone=VALUES(PlannedIsDone),Guarantor=VALUES(Guarantor),\
-             ClinicNum=VALUES(ClinicNum),PriProv=VALUES(PriProv)"
+             ClinicNum=VALUES(ClinicNum),PriProv=VALUES(PriProv),MedUrgNote=VALUES(MedUrgNote),\
+             Premed=VALUES(Premed)"
         );
         conn.exec_drop(sql, params).map_err(|e| e.to_string())?;
         let saved_num = if patient.pat_num == 0 {
@@ -2992,21 +3007,60 @@ impl Store for MySqlStore {
 
     fn get_patient_note(&self, pat_num: Id) -> Result<Option<PatientNote>, String> {
         let mut conn = self.conn()?;
+        // ICE name/phone, consent and pronoun were added after the original
+        // patientnote table. A reduced demo schema can omit them, so they are
+        // selected with stable literal defaults when absent.
+        let ice_name = if column_exists(&mut conn, "patientnote", "ICEName")? {
+            "COALESCE(ICEName,'')"
+        } else {
+            "''"
+        };
+        let ice_phone = if column_exists(&mut conn, "patientnote", "ICEPhone")? {
+            "COALESCE(ICEPhone,'')"
+        } else {
+            "''"
+        };
+        let consent = if column_exists(&mut conn, "patientnote", "Consent")? {
+            "COALESCE(Consent,0)"
+        } else {
+            "0"
+        };
+        let pronoun = if column_exists(&mut conn, "patientnote", "Pronoun")? {
+            "COALESCE(Pronoun,0)"
+        } else {
+            "0"
+        };
+        let sql = format!(
+            "SELECT PatNum,COALESCE(Medical,''),COALESCE(Treatment,''),COALESCE(Service,''), \
+             COALESCE(MedicalComp,''),COALESCE(FamFinancial,''),{ice_name},{ice_phone}, \
+             {consent},{pronoun} FROM patientnote WHERE PatNum = ?"
+        );
         let rows: Vec<mysql::Row> = conn
-            .exec(
-                "SELECT PatNum,COALESCE(Medical,''),COALESCE(Treatment,''),COALESCE(Service,''), \
-                 COALESCE(MedicalComp,''),COALESCE(FamFinancial,'') FROM patientnote WHERE PatNum = ?",
-                (Value::from(pat_num),),
-            )
+            .exec(sql, (Value::from(pat_num),))
             .map_err(|e| e.to_string())?;
         Ok(rows.into_iter().next().map(|row| {
-            let (pat, medical, treatment, service, medical_company, fam_financial): (
+            let (
+                pat,
+                medical,
+                treatment,
+                service,
+                medical_company,
+                fam_financial,
+                ice_name,
+                ice_phone,
+                consent,
+                pronoun,
+            ): (
                 u32,
                 Option<String>,
                 Option<String>,
                 Option<String>,
                 Option<String>,
                 Option<String>,
+                Option<String>,
+                Option<String>,
+                i32,
+                i32,
             ) = from_row(row);
             PatientNote {
                 pat_num: pat,
@@ -3015,6 +3069,10 @@ impl Store for MySqlStore {
                 service: s(service),
                 medical_company: s(medical_company),
                 fam_financial: s(fam_financial),
+                ice_name: s(ice_name),
+                ice_phone: s(ice_phone),
+                consent: consent as u8,
+                pronoun: PronounPreferred::from_od(pronoun as u8),
             }
         }))
     }
@@ -3062,22 +3120,43 @@ impl Store for MySqlStore {
                 (Value::from(note.pat_num),),
             )
             .map_err(|e| e.to_string())?;
+        // OD 24_3 added ICE, consent and pronoun after the original table. A
+        // reduced demo schema can omit them, so each optional column is only
+        // touched when the connected schema has it.
+        let optional: [(&str, Value); 4] = [
+            ("ICEName", Value::from(note.ice_name.clone())),
+            ("ICEPhone", Value::from(note.ice_phone.clone())),
+            ("Consent", Value::from(note.consent as u32)),
+            ("Pronoun", Value::from(note.pronoun.as_od() as u32)),
+        ];
         if found.unwrap_or(0) > 0 {
-            // OD's patient note is one-to-one with the chart. Only the four
-            // chart-owned fields are touched; FamFinancial and the family note
-            // semantics are deliberately left alone.
-            conn.exec_drop(
-                "UPDATE patientnote SET Medical = ?, Treatment = ?, Service = ?, \
-                 MedicalComp = ? WHERE PatNum = ?",
-                (
-                    Value::from(note.medical.clone()),
-                    Value::from(note.treatment.clone()),
-                    Value::from(note.service.clone()),
-                    Value::from(note.medical_company.clone()),
-                    Value::from(note.pat_num),
-                ),
-            )
-            .map_err(|e| e.to_string())?;
+            // OD's patient note is one-to-one with the chart. FamFinancial and
+            // the ortho-lock columns are deliberately left alone: the family
+            // note belongs to OD's guarantor and the ortho lock is live state.
+            let mut sets = vec![
+                "Medical = ?".to_string(),
+                "Treatment = ?".to_string(),
+                "Service = ?".to_string(),
+                "MedicalComp = ?".to_string(),
+            ];
+            let mut params: Vec<Value> = vec![
+                Value::from(note.medical.clone()),
+                Value::from(note.treatment.clone()),
+                Value::from(note.service.clone()),
+                Value::from(note.medical_company.clone()),
+            ];
+            for (column, value) in optional {
+                if column_exists(&mut conn, "patientnote", column)? {
+                    sets.push(format!("{column} = ?"));
+                    params.push(value);
+                }
+            }
+            params.push(Value::from(note.pat_num));
+            let sql = format!(
+                "UPDATE patientnote SET {} WHERE PatNum = ?",
+                sets.join(", ")
+            );
+            conn.exec_drop(sql, params).map_err(|e| e.to_string())?;
             return Ok(());
         }
         let mut columns = vec![
@@ -3098,21 +3177,20 @@ impl Store for MySqlStore {
             Value::from(note.medical_company.clone()),
             Value::from(note.treatment.clone()),
         ];
-        // OD 24_3 added these columns after the original patientnote table.
-        // A reduced demo schema can omit them, so each one is checked before
-        // being included in the INSERT.
+        // Columns this port does not edit but OD expects on a new row. Each is
+        // included only when the connected schema has it.
         for (column, value) in [
-            ("ICEName", Value::from("")),
-            ("ICEPhone", Value::from("")),
+            ("ICEName", Value::from(note.ice_name.clone())),
+            ("ICEPhone", Value::from(note.ice_phone.clone())),
             ("OrthoMonthsTreatOverride", Value::from(-1i32)),
             ("DateOrthoPlacementOverride", Value::from("0001-01-01")),
             (
                 "SecDateTEntry",
                 Value::from(Local::now().format("%Y-%m-%d %H:%M:%S").to_string()),
             ),
-            ("Consent", Value::from(0i32)),
+            ("Consent", Value::from(note.consent as u32)),
             ("UserNumOrthoLocked", Value::from(0u32)),
-            ("Pronoun", Value::from(0i32)),
+            ("Pronoun", Value::from(note.pronoun.as_od() as u32)),
         ] {
             if column_exists(&mut conn, "patientnote", column)? {
                 columns.push(column);

@@ -385,6 +385,21 @@ permissions `PaymentCreate=15`, `PaymentEdit=16`, `AdjustmentCreate=17`,
   breaks. The three new toggles (**Patient registry**, **Clinic cards**,
   **A5 invoice**) are on by default and honour `PatientEdit`/`Billing`
   permissions.
+* **Patient editor parity:** Family → Edit patient exposes the remaining
+  24_3 `patient` columns this port persists — address line 2, work phone,
+  masked SSN, Medicaid ID, county, site, grade level, urgency and the OD
+  status/billing-type choices — behind **Patient editor parity**
+  (`patient_edit_parity`, on by default, Family). The same slice adds the
+  chart-owned medical fields behind **Medical & emergency parity**
+  (`patient_medical_parity`, on by default, Chart): OD `patient.MedUrgNote`
+  (the red medical alert) and `patient.Premed` (premedication required), plus
+  `patientnote.ICEName`, `ICEPhone`, `Consent` and `Pronoun`. Consent keeps
+  OD's bitmask intact; only the Share Medication History bit is edited, and
+  the eRx/DoseSpot service itself is not called. Editing still needs
+  **Clinical record edit** and the OD `PatientEdit` permission, the patient
+  number stays read-only, and the family/guarantor note (`FamFinancial`) is
+  never shared or written. Both toggles hide only the new controls; existing
+  data is untouched when they are off.
 * **Account/billing:** OD-sourced detailed balance (charges + adjustments −
   paysplits − received insurance, estimates shown separately), ledger of
   procedures/adjustments/paysplits, read-only claim and statement views, and

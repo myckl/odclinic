@@ -93,6 +93,10 @@ pub enum FeatureKey {
     /// identifiers, status, clinic/site, public-health fields). Guarantor remains
     /// read-only because odclinic keeps one account per patient.
     PatientEditParity,
+    /// Expose the rest of the persisted medical information: the urgent medical
+    /// note and premedication flag, plus the emergency contact, eRx consent and
+    /// preferred pronoun kept on `patientnote`.
+    PatientMedicalParity,
     PatientDelete,
     /// Printable patient intake/medical-history forms built from existing records.
     PatientFormsEnabled,
@@ -222,7 +226,7 @@ pub enum FeatureKey {
 }
 
 impl FeatureKey {
-    pub const ALL: [Self; 125] = [
+    pub const ALL: [Self; 126] = [
         Self::ModuleAppointments,
         Self::ModuleFamily,
         Self::ModuleAccount,
@@ -233,6 +237,7 @@ impl FeatureKey {
         Self::PatientSearch,
         Self::PatientEdit,
         Self::PatientEditParity,
+        Self::PatientMedicalParity,
         Self::PatientDelete,
         Self::PatientFormsEnabled,
         Self::AppointmentCreate,
@@ -362,6 +367,7 @@ impl FeatureKey {
             Self::PatientSearch => "patient_search",
             Self::PatientEdit => "patient_edit",
             Self::PatientEditParity => "patient_edit_parity",
+            Self::PatientMedicalParity => "patient_medical_parity",
             Self::PatientDelete => "patient_delete",
             Self::PatientFormsEnabled => "patient_forms_enabled",
             Self::AppointmentCreate => "appointment_create",
@@ -492,6 +498,7 @@ impl FeatureKey {
             Self::PatientSearch => "Patient search box",
             Self::PatientEdit => "Edit patients",
             Self::PatientEditParity => "Full patient editor fields",
+            Self::PatientMedicalParity => "Medical alerts, ICE and pronoun",
             Self::PatientDelete => "Delete patients",
             Self::PatientFormsEnabled => "Patient forms",
             Self::AppointmentCreate => "New appointments",
@@ -624,6 +631,7 @@ impl FeatureKey {
             Self::PatientSearch => "Show the search box. When off, the full patient list is shown.",
             Self::PatientEdit => "Allow editing patient details.",
             Self::PatientEditParity => "Show the persisted OD patient fields kept out of the compact editor: address 2, work phone, billing type, chart number, SSN, Medicaid ID, status, clinic, county, site, grade level and treatment urgency. The SSN stays masked and is never written to the audit note. Guarantor is read-only because odclinic treats each patient as an individual account. On by default.",
+            Self::PatientMedicalParity => "Show the rest of the persisted medical information in the clinical note editor: the urgent medical note and premedication flag from the patient row, and the emergency contact, eRx medication-history consent and preferred pronoun from patientnote. Editing also requires Edit clinical notes and conditions. OD writes require ODCLINIC_ALLOW_OD_WRITES=1.",
             Self::PatientDelete => "Show the Delete patient button.",
             Self::PatientFormsEnabled => "Show printable patient intake/medical-history forms in Family. Forms are generated from existing patient, patientnote and disease rows, can be printed as HTML or saved as PDF, and are audited. On by default.",
             Self::AppointmentCreate => "Show the New appointment button.",
@@ -842,6 +850,7 @@ impl FeatureKey {
             Self::AppointmentCallLog => "Appointments",
             Self::ClinicalNotes
             | Self::ClinicalRecordEdit
+            | Self::PatientMedicalParity
             | Self::ChartPrescriptions
             | Self::ProcedureEdit => "Chart",
             Self::PatientBadges | Self::ShowImagingNote | Self::ShowDatabaseLabel => "Display",
@@ -1332,6 +1341,12 @@ pub struct Patient {
     pub urgency: i8,
     /// OD `patient.PlannedIsDone`.
     pub planned_is_done: bool,
+    /// OD `patient.MedUrgNote`: the medical-urgency note OD shows as an alert
+    /// wherever the patient is opened.
+    pub med_urg_note: String,
+    /// OD `patient.Premed`: the patient must be premedicated (PAC, halcion or
+    /// similar) before treatment.
+    pub premed: bool,
 }
 
 impl Patient {
@@ -2566,14 +2581,88 @@ pub struct DiseaseDef {
 /// Free-text clinical notes for a patient (OD `patientnote`). The `medical`
 /// and `treatment` fields are the existing conditions and treatments that the
 /// registry folds onto one screen.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct PatientNote {
     pub pat_num: Id,
     pub medical: String,
     pub treatment: String,
     pub service: String,
     pub medical_company: String,
+    /// OD's family/guarantor note. Read for completeness but never written:
+    /// odclinic keeps one chart per patient.
     pub fam_financial: String,
+    /// OD `patientnote.ICEName`: in-case-of-emergency contact.
+    pub ice_name: String,
+    /// OD `patientnote.ICEPhone`: in-case-of-emergency telephone.
+    pub ice_phone: String,
+    /// OD `patientnote.Consent` (`PatConsentFlags`), stored bitwise.
+    pub consent: u8,
+    /// OD `patientnote.Pronoun`: the patient's preferred pronoun, overriding
+    /// the gender label when set.
+    pub pronoun: PronounPreferred,
+}
+
+impl PatientNote {
+    /// OD `PatConsentFlags.ShareMedicationHistoryErx`.
+    pub const CONSENT_SHARE_MEDICATION_HISTORY_ERX: u8 = 1;
+
+    /// True when the patient consented to their medication history being shared
+    /// with the eRx service (OD's DoseSpot integration).
+    pub fn shares_medication_history(&self) -> bool {
+        self.consent & Self::CONSENT_SHARE_MEDICATION_HISTORY_ERX != 0
+    }
+
+    /// Set or clear the eRx medication-history consent bit without disturbing
+    /// any other consent flag.
+    pub fn set_shares_medication_history(&mut self, enabled: bool) {
+        if enabled {
+            self.consent |= Self::CONSENT_SHARE_MEDICATION_HISTORY_ERX;
+        } else {
+            self.consent &= !Self::CONSENT_SHARE_MEDICATION_HISTORY_ERX;
+        }
+    }
+}
+
+/// OD `patientnote.Pronoun` (`PronounPreferred`). `None` keeps the gender
+/// label; the other values are an explicit patient preference.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum PronounPreferred {
+    #[default]
+    None,
+    HeHim,
+    SheHer,
+    TheyThem,
+}
+
+impl PronounPreferred {
+    pub const ALL: [Self; 4] = [Self::None, Self::HeHim, Self::SheHer, Self::TheyThem];
+
+    pub fn as_od(self) -> u8 {
+        match self {
+            Self::None => 0,
+            Self::HeHim => 1,
+            Self::SheHer => 2,
+            Self::TheyThem => 3,
+        }
+    }
+
+    pub fn from_od(value: u8) -> Self {
+        match value {
+            1 => Self::HeHim,
+            2 => Self::SheHer,
+            3 => Self::TheyThem,
+            _ => Self::None,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::None => "Use gender",
+            Self::HeHim => "He/Him",
+            Self::SheHer => "She/Her",
+            Self::TheyThem => "They/Them",
+        }
+    }
 }
 
 /// An existing treatment on the clinical record, read from OD `procedurelog`.
@@ -3103,6 +3192,39 @@ mod tests {
         settings.set(FeatureKey::PatientEditParity, false);
         assert!(!FeatureSettings::from_text(&settings.to_text())
             .enabled(FeatureKey::PatientEditParity));
+    }
+
+    #[test]
+    fn patient_medical_parity_toggle_defaults_on_and_persists() {
+        assert!(FeatureKey::PatientMedicalParity.default_enabled());
+        assert_eq!(
+            FeatureKey::from_config_key("patient_medical_parity"),
+            Some(FeatureKey::PatientMedicalParity)
+        );
+        let mut settings = FeatureSettings::default();
+        assert!(settings.enabled(FeatureKey::PatientMedicalParity));
+        settings.set(FeatureKey::PatientMedicalParity, false);
+        assert!(!FeatureSettings::from_text(&settings.to_text())
+            .enabled(FeatureKey::PatientMedicalParity));
+    }
+
+    #[test]
+    fn patient_note_pronoun_and_consent_round_trip_od_codes() {
+        for pronoun in PronounPreferred::ALL {
+            assert_eq!(PronounPreferred::from_od(pronoun.as_od()), pronoun);
+        }
+        assert_eq!(PronounPreferred::from_od(99), PronounPreferred::None);
+
+        let mut note = PatientNote::default();
+        assert!(!note.shares_medication_history());
+        note.set_shares_medication_history(true);
+        assert!(note.shares_medication_history());
+        assert_eq!(note.consent, 1);
+        // An unrelated flag must survive a consent toggle.
+        note.consent |= 2;
+        note.set_shares_medication_history(false);
+        assert_eq!(note.consent, 2);
+        assert!(!note.shares_medication_history());
     }
 
     #[test]

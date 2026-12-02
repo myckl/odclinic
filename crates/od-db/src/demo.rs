@@ -270,6 +270,12 @@ fn seed(today: NaiveDate) -> Data {
             ..Default::default()
         })
         .collect();
+    // One demo patient carries a medical alert and premed flag so the medical
+    // window and the registry badge have something to show.
+    if let Some(patient) = patients.iter_mut().find(|patient| patient.pat_num == 1) {
+        patient.med_urg_note = "Penicillin allergy — verify before prescribing.".into();
+        patient.premed = true;
+    }
 
     let apt_rows = [
         (1u32, 1u32, 0i64, 9u32, 0u32, 60u32, AppointmentStatus::Scheduled, 1u32, 1u32, false),
@@ -1093,6 +1099,10 @@ fn seed(today: NaiveDate) -> Data {
         service: "General dentistry".into(),
         medical_company: String::new(),
         fam_financial: "Self-pay".into(),
+        ice_name: "Sam Alvarez".into(),
+        ice_phone: "(503) 555-0199".into(),
+        consent: PatientNote::CONSENT_SHARE_MEDICATION_HISTORY_ERX,
+        pronoun: PronounPreferred::SheHer,
     }];
     let clinic_cards = vec![ClinicCard {
         card_num: 1,
@@ -1925,6 +1935,10 @@ impl Store for DemoStore {
                 row.treatment = note.treatment.clone();
                 row.service = note.service.clone();
                 row.medical_company = note.medical_company.clone();
+                row.ice_name = note.ice_name.clone();
+                row.ice_phone = note.ice_phone.clone();
+                row.consent = note.consent;
+                row.pronoun = note.pronoun;
                 // FamFinancial belongs to OD's family/guarantor note. This port
                 // treats each patient as an individual and never changes it.
             }

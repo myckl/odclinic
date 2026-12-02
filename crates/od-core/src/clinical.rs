@@ -171,6 +171,8 @@ pub fn patient_change_note(before: &Patient, after: &Patient) -> String {
         ("grade level", before.grade_level.to_string(), after.grade_level.to_string()),
         ("treatment urgency", before.urgency.to_string(), after.urgency.to_string()),
         ("primary provider", before.primary_provider_num.to_string(), after.primary_provider_num.to_string()),
+        ("medical urgency note", before.med_urg_note.clone(), after.med_urg_note.clone()),
+        ("premedication", before.premed.to_string(), after.premed.to_string()),
     ];
     for (label, old, new) in pairs {
         if old != new {
@@ -185,6 +187,42 @@ pub fn patient_change_note(before: &Patient, after: &Patient) -> String {
         format!("Patient {} saved", after.pat_num)
     } else {
         format!("Patient {} {}", after.pat_num, changes.join("; "))
+    }
+}
+
+/// A short, content-free description of which persisted `patientnote` fields
+/// changed. Note text can contain PHI, so only the field names reach the log.
+pub fn patient_note_change_note(before: &PatientNote, after: &PatientNote) -> String {
+    let mut changed: Vec<&str> = Vec::new();
+    if before.medical != after.medical {
+        changed.push("medical summary");
+    }
+    if before.medical_company != after.medical_company {
+        changed.push("medical history");
+    }
+    if before.service != after.service {
+        changed.push("service notes");
+    }
+    if before.treatment != after.treatment {
+        changed.push("odontogram notes");
+    }
+    if before.ice_name != after.ice_name || before.ice_phone != after.ice_phone {
+        changed.push("emergency contact");
+    }
+    if before.shares_medication_history() != after.shares_medication_history() {
+        changed.push("eRx consent");
+    }
+    if before.pronoun != after.pronoun {
+        changed.push("preferred pronoun");
+    }
+    if changed.is_empty() {
+        format!("Clinical notes for patient {} saved", after.pat_num)
+    } else {
+        format!(
+            "Clinical notes for patient {} edited: {}",
+            after.pat_num,
+            changed.join(", ")
+        )
     }
 }
 
@@ -301,6 +339,8 @@ mod tests {
             grade_level: 6,
             urgency: 3,
             primary_provider_num: 5,
+            med_urg_note: "Anticoagulant".into(),
+            premed: true,
             ..Default::default()
         };
         let note = patient_change_note(&before, &after);
@@ -316,12 +356,41 @@ mod tests {
             "grade level",
             "treatment urgency",
             "primary provider",
+            "medical urgency note",
+            "premedication",
             "SSN changed",
         ] {
             assert!(note.contains(expected), "missing {expected}: {note}");
         }
         assert!(!note.contains("111-22-3333"), "{note}");
         assert!(!note.contains("999-88-7777"), "{note}");
+    }
+
+    #[test]
+    fn patient_note_change_note_names_fields_without_copying_note_text() {
+        let before = PatientNote {
+            pat_num: 4,
+            medical: "before".into(),
+            medical_company: "history".into(),
+            ..Default::default()
+        };
+        let mut after = before.clone();
+        after.medical = "after".into();
+        after.ice_name = "Sam".into();
+        after.set_shares_medication_history(true);
+        after.pronoun = PronounPreferred::TheyThem;
+        let description = patient_note_change_note(&before, &after);
+        for expected in [
+            "medical summary",
+            "emergency contact",
+            "eRx consent",
+            "preferred pronoun",
+        ] {
+            assert!(description.contains(expected), "missing {expected}: {description}");
+        }
+        assert!(!description.contains("before"), "{description}");
+        assert!(!description.contains("after"), "{description}");
+        assert!(!description.contains("history"), "{description}");
     }
 
     #[test]
