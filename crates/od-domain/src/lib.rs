@@ -103,6 +103,8 @@ pub enum FeatureKey {
     /// Expose employment, school and ward demographics: employer, employment note,
     /// student status, school name, ward and admit/first-visit/deceased dates.
     PatientDemographicsParity,
+    /// Expose the appointment-modification note and smoking SNOMED status.
+    PatientApptModParity,
     PatientDelete,
     /// Printable patient intake/medical-history forms built from existing records.
     PatientFormsEnabled,
@@ -232,7 +234,7 @@ pub enum FeatureKey {
 }
 
 impl FeatureKey {
-    pub const ALL: [Self; 128] = [
+    pub const ALL: [Self; 129] = [
         Self::ModuleAppointments,
         Self::ModuleFamily,
         Self::ModuleAccount,
@@ -246,6 +248,7 @@ impl FeatureKey {
         Self::PatientMedicalParity,
         Self::PatientContactParity,
         Self::PatientDemographicsParity,
+        Self::PatientApptModParity,
         Self::PatientDelete,
         Self::PatientFormsEnabled,
         Self::AppointmentCreate,
@@ -378,6 +381,7 @@ impl FeatureKey {
             Self::PatientMedicalParity => "patient_medical_parity",
             Self::PatientContactParity => "patient_contact_parity",
             Self::PatientDemographicsParity => "patient_demographics_parity",
+            Self::PatientApptModParity => "patient_appt_mod_parity",
             Self::PatientDelete => "patient_delete",
             Self::PatientFormsEnabled => "patient_forms_enabled",
             Self::AppointmentCreate => "appointment_create",
@@ -511,6 +515,7 @@ impl FeatureKey {
             Self::PatientMedicalParity => "Medical alerts, ICE and pronoun",
             Self::PatientContactParity => "Contact & preferences",
             Self::PatientDemographicsParity => "Employment, school & ward",
+            Self::PatientApptModParity => "Appointment note & smoking",
             Self::PatientDelete => "Delete patients",
             Self::PatientFormsEnabled => "Patient forms",
             Self::AppointmentCreate => "New appointments",
@@ -646,6 +651,7 @@ impl FeatureKey {
             Self::PatientMedicalParity => "Show the rest of the persisted medical information in the clinical note editor: the urgent medical note and premedication flag from the patient row, and the emergency contact, eRx medication-history consent and preferred pronoun from patientnote. Editing also requires Edit clinical notes and conditions. OD writes require ODCLINIC_ALLOW_OD_WRITES=1.",
             Self::PatientContactParity => "Show patient contact and preference fields in the patient editor: preferred name, salutation, language, country and the OD contact-method preferences (confirm, contact, recall, confidential). On by default. OD writes require ODCLINIC_ALLOW_OD_WRITES=1.",
             Self::PatientDemographicsParity => "Show patient employment, school and ward demographics in the patient editor: employer, employment note, student status, school name, ward and admit/first-visit/deceased dates. On by default. OD writes require ODCLINIC_ALLOW_OD_WRITES=1.",
+            Self::PatientApptModParity => "Show the appointment-modification note and smoking SNOMED status in the patient editor. On by default. OD writes require ODCLINIC_ALLOW_OD_WRITES=1.",
             Self::PatientDelete => "Show the Delete patient button.",
             Self::PatientFormsEnabled => "Show printable patient intake/medical-history forms in Family. Forms are generated from existing patient, patientnote and disease rows, can be printed as HTML or saved as PDF, and are audited. On by default.",
             Self::AppointmentCreate => "Show the New appointment button.",
@@ -778,6 +784,7 @@ impl FeatureKey {
             | Self::PatientEditParity
             | Self::PatientContactParity
             | Self::PatientDemographicsParity
+            | Self::PatientApptModParity
             | Self::PatientDelete
             | Self::PatientFormsEnabled => "Family",
             Self::AppointmentCreate
@@ -1395,6 +1402,10 @@ pub struct Patient {
     pub date_first_visit: Option<NaiveDate>,
     /// OD `patient.DateTimeDeceased`.
     pub date_time_deceased: Option<NaiveDate>,
+    /// OD `patient.ApptModNote`: free-text appointment-modification note.
+    pub appt_mod_note: String,
+    /// OD `patient.SmokingSnoMed`: smoking status as a SNOMED code.
+    pub smoking_snomed: String,
 }
 
 impl Patient {

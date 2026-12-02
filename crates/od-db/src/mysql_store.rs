@@ -164,6 +164,8 @@ const OD_COLUMNS: &[(&str, &str)] = &[
     ("patient", "AdmitDate"),
     ("patient", "DateFirstVisit"),
     ("patient", "DateTimeDeceased"),
+    ("patient", "ApptModNote"),
+    ("patient", "SmokingSnoMed"),
     ("appointment", "Priority"),
     ("appointment", "UnschedStatus"),
     ("histappointment", "HistUserNum"),
@@ -637,7 +639,7 @@ fn time(value: Option<String>) -> NaiveTime {
 
 // Open Dental `patient` has `Title` but no `Suffix`, and `DateTStamp` rather
 // than `DateCreated`. `Birthdate` is the exact OD spelling.
-const PATIENT_COLUMNS: &str = "PatNum,LName,FName,MiddleI,Title,CAST(Birthdate AS CHAR),Gender,HmPhone,WirelessPhone,Email,Address,City,State,Zip,ClinicNum,PriProv,CAST(DateTStamp AS CHAR),Address2,WkPhone,BillingType,ChartNumber,SSN,MedicaidID,PatStatus,COALESCE(County,''),SiteNum,GradeLevel,Urgency,PlannedIsDone,COALESCE(Guarantor,0),COALESCE(MedUrgNote,''),COALESCE(Premed,0),COALESCE(Preferred,''),COALESCE(Salutation,''),COALESCE(Language,''),COALESCE(Country,''),PreferConfirmMethod,PreferContactMethod,PreferRecallMethod,PreferContactConfidential,EmployerNum,COALESCE(EmploymentNote,''),COALESCE(StudentStatus,''),COALESCE(SchoolName,''),COALESCE(Ward,''),AdmitDate,DateFirstVisit,DateTimeDeceased";
+const PATIENT_COLUMNS: &str = "PatNum,LName,FName,MiddleI,Title,CAST(Birthdate AS CHAR),Gender,HmPhone,WirelessPhone,Email,Address,City,State,Zip,ClinicNum,PriProv,CAST(DateTStamp AS CHAR),Address2,WkPhone,BillingType,ChartNumber,SSN,MedicaidID,PatStatus,COALESCE(County,''),SiteNum,GradeLevel,Urgency,PlannedIsDone,COALESCE(Guarantor,0),COALESCE(MedUrgNote,''),COALESCE(Premed,0),COALESCE(Preferred,''),COALESCE(Salutation,''),COALESCE(Language,''),COALESCE(Country,''),PreferConfirmMethod,PreferContactMethod,PreferRecallMethod,PreferContactConfidential,EmployerNum,COALESCE(EmploymentNote,''),COALESCE(StudentStatus,''),COALESCE(SchoolName,''),COALESCE(Ward,''),AdmitDate,DateFirstVisit,DateTimeDeceased,COALESCE(ApptModNote,''),COALESCE(SmokingSnoMed,'')";
 
 /// The subset of OD `histappointment` columns needed to restore an appointment.
 const HIST_APPOINTMENT_COLUMNS: &str = "HistApptNum,HistUserNum,CAST(HistDateTStamp AS CHAR),HistApptAction,AptNum,PatNum,AptStatus,Pattern,TimeLocked,Op,Note,ProvNum,ClinicNum,CAST(AptDateTime AS CHAR),UnschedStatus,Priority";
@@ -846,6 +848,9 @@ fn encode_patient(patient: &Patient) -> String {
     put_opt_date(&mut out, patient.admit_date);
     put_opt_date(&mut out, patient.date_first_visit);
     put_opt_date(&mut out, patient.date_time_deceased);
+    // Appended with the appointment-modification note and smoking SNOMED.
+    put_field(&mut out, &patient.appt_mod_note);
+    put_field(&mut out, &patient.smoking_snomed);
     out
 }
 
@@ -903,6 +908,8 @@ fn decode_patient(input: &str) -> Result<Patient, String> {
         admit_date: take_opt_date(input, &mut pos).unwrap_or(None),
         date_first_visit: take_opt_date(input, &mut pos).unwrap_or(None),
         date_time_deceased: take_opt_date(input, &mut pos).unwrap_or(None),
+        appt_mod_note: take_field(input, &mut pos).unwrap_or_default(),
+        smoking_snomed: take_field(input, &mut pos).unwrap_or_default(),
     };
     if pos != input.len() {
         return Err("trailing data in patient snapshot".into());
@@ -1071,6 +1078,8 @@ fn map_patient(row: mysql::Row) -> Patient {
         admit_date: date(cell_text(&row, 45)),
         date_first_visit: date(cell_text(&row, 46)),
         date_time_deceased: date(cell_text(&row, 47)),
+        appt_mod_note: s(cell_text(&row, 48)),
+        smoking_snomed: s(cell_text(&row, 49)),
     }
 }
 
@@ -1310,10 +1319,10 @@ impl Store for MySqlStore {
                            Address,Address2,City,State,Zip,WkPhone,BillingType,ChartNumber,SSN,MedicaidID,\
                            PatStatus,County,SiteNum,GradeLevel,Urgency,PlannedIsDone,Guarantor,ClinicNum,PriProv,\
                            MedUrgNote,Premed,Preferred,Salutation,Language,Country,PreferConfirmMethod,PreferContactMethod,PreferRecallMethod,PreferContactConfidential,\
-                           EmployerNum,EmploymentNote,StudentStatus,SchoolName,Ward,AdmitDate,DateFirstVisit,DateTimeDeceased"
+                           EmployerNum,EmploymentNote,StudentStatus,SchoolName,Ward,AdmitDate,DateFirstVisit,DateTimeDeceased,ApptModNote,SmokingSnoMed"
             .to_string();
         let mut placeholders =
-            "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?"
+            "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?"
                 .to_string();
         let num = if patient.pat_num == 0 {
             // Let MySQL assign the auto-increment key.
@@ -1374,6 +1383,8 @@ impl Store for MySqlStore {
             Value::from(od_write_date(patient.admit_date)),
             Value::from(od_write_date(patient.date_first_visit)),
             Value::from(od_write_date(patient.date_time_deceased)),
+            Value::from(patient.appt_mod_note.clone()),
+            Value::from(patient.smoking_snomed.clone()),
         ];
         append_optional_column(
             &mut conn,
@@ -1420,7 +1431,8 @@ impl Store for MySqlStore {
              PreferRecallMethod=VALUES(PreferRecallMethod),PreferContactConfidential=VALUES(PreferContactConfidential),\
              EmployerNum=VALUES(EmployerNum),EmploymentNote=VALUES(EmploymentNote),StudentStatus=VALUES(StudentStatus),\
              SchoolName=VALUES(SchoolName),Ward=VALUES(Ward),AdmitDate=VALUES(AdmitDate),\
-             DateFirstVisit=VALUES(DateFirstVisit),DateTimeDeceased=VALUES(DateTimeDeceased)"
+             DateFirstVisit=VALUES(DateFirstVisit),DateTimeDeceased=VALUES(DateTimeDeceased),\
+             ApptModNote=VALUES(ApptModNote),SmokingSnoMed=VALUES(SmokingSnoMed)"
         );
         conn.exec_drop(sql, params).map_err(|e| e.to_string())?;
         let saved_num = if patient.pat_num == 0 {

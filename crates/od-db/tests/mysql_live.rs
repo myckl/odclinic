@@ -393,6 +393,8 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
     patient.admit_date = NaiveDate::from_ymd_opt(2024, 1, 1);
     patient.date_first_visit = NaiveDate::from_ymd_opt(2023, 1, 1);
     patient.date_time_deceased = None;
+    patient.appt_mod_note = "ODCLINIC_APPTMOD".into();
+    patient.smoking_snomed = "365981007".into();
     store
         .upsert_patient(&patient)
         .expect("store upsert_patient failed under AllowOdWrites");
@@ -435,11 +437,12 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
         )
         .expect("patient contact readback failed");
 
-    let demographics_read: Option<(i64, String, String, String, String, String, String, String)> = conn
+    let demographics_read: Option<(i64, String, String, String, String, String, String, String, String, String)> = conn
         .exec_first(
             "SELECT EmployerNum,COALESCE(EmploymentNote,''),COALESCE(StudentStatus,''),\
              COALESCE(SchoolName,''),COALESCE(Ward,''),COALESCE(CAST(AdmitDate AS CHAR),''),\
-             COALESCE(CAST(DateFirstVisit AS CHAR),''),COALESCE(CAST(DateTimeDeceased AS CHAR),'') \
+             COALESCE(CAST(DateFirstVisit AS CHAR),''),COALESCE(CAST(DateTimeDeceased AS CHAR),''),\
+             COALESCE(ApptModNote,''),COALESCE(SmokingSnoMed,'') \
              FROM patient WHERE PatNum = ?",
             (pat_num,),
         )
@@ -547,6 +550,8 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
         read_admit,
         read_first_visit,
         read_deceased,
+        read_appt_mod_note,
+        read_smoking_snomed,
     ) = demographics_read.expect("patient demographics fields missing on readback");
     assert_eq!(read_employer, 0);
     assert_eq!(read_employment_note, "ODCLINIC_EMP");
@@ -556,6 +561,8 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
     assert_eq!(read_admit, "2024-01-01");
     assert_eq!(read_first_visit, "2023-01-01");
     assert_eq!(read_deceased, "0001-01-01 00:00:00");
+    assert_eq!(read_appt_mod_note, "ODCLINIC_APPTMOD");
+    assert_eq!(read_smoking_snomed, "365981007");
 
     let (read_confirmed, read_apt_user, read_apt_hash) =
         appointment_read.expect("inserted appointment missing on readback");

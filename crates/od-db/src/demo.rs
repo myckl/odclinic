@@ -289,6 +289,8 @@ fn seed(today: NaiveDate) -> Data {
         patient.admit_date = NaiveDate::from_ymd_opt(2024, 1, 1);
         patient.date_first_visit = NaiveDate::from_ymd_opt(2023, 6, 1);
         patient.date_time_deceased = None;
+        patient.appt_mod_note = "Call ahead".into();
+        patient.smoking_snomed = "365981007".into();
     }
 
     let apt_rows = [

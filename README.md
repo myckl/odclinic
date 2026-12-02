@@ -413,6 +413,11 @@ permissions `PaymentCreate=15`, `PaymentEdit=16`, `AdjustmentCreate=17`,
   employment, school & ward** (`patient_demographics_parity`, on by default,
   Family). Editing still needs the OD Patient Edit permission; OD writes
   require `ODCLINIC_ALLOW_OD_WRITES=1`.
+* **Patient appointment note & smoking:** Family → Edit patient also exposes OD
+  `ApptModNote` and `SmokingSnoMed` behind **Patient appointment note &
+  smoking** (`patient_appt_mod_parity`, on by default, Family). Editing still
+  needs the OD Patient Edit permission; OD writes require
+  `ODCLINIC_ALLOW_OD_WRITES=1`.
   paysplits − received insurance, estimates shown separately), ledger of
   procedures/adjustments/paysplits, read-only claim and statement views, and
   write-capable **Record adjustment** / **Record payment** dialogs gated by the

@@ -13551,6 +13551,7 @@ impl OdApp {
         let history_on = self.features.enabled(FeatureKey::PatientCorrectionHistory);
         let parity_on = self.features.enabled(FeatureKey::PatientEditParity);
         let demographics_parity_on = self.features.enabled(FeatureKey::PatientDemographicsParity);
+        let appt_mod_parity_on = self.features.enabled(FeatureKey::PatientApptModParity);
         let mut billing_types = if parity_on {
             sorted_definitions(
                 &self.definitions,
@@ -13979,6 +13980,22 @@ impl OdApp {
                     ui.horizontal(|ui| {
                         ui.label("Deceased ");
                         ui.add(egui::TextEdit::singleline(&mut self.demographics_deceased_text).hint_text("YYYY-MM-DD"));
+                    });
+                }
+                if appt_mod_parity_on {
+                    ui.separator();
+                    ui.label(
+                        egui::RichText::new("APPOINTMENT NOTE & SMOKING")
+                            .small()
+                            .color(theme::muted()),
+                    );
+                    ui.horizontal(|ui| {
+                        ui.label("Appt mod note");
+                        ui.text_edit_singleline(&mut patient.appt_mod_note);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Smoking SNOMED");
+                        ui.text_edit_singleline(&mut patient.smoking_snomed);
                     });
                 }
                 if history_on && is_existing {

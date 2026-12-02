@@ -189,6 +189,8 @@ pub fn patient_change_note(before: &Patient, after: &Patient) -> String {
         ("admit date", format!("{:?}", before.admit_date), format!("{:?}", after.admit_date)),
         ("first visit", format!("{:?}", before.date_first_visit), format!("{:?}", after.date_first_visit)),
         ("deceased", format!("{:?}", before.date_time_deceased), format!("{:?}", after.date_time_deceased)),
+        ("appointment modification note", before.appt_mod_note.clone(), after.appt_mod_note.clone()),
+        ("smoking SNOMED", before.smoking_snomed.clone(), after.smoking_snomed.clone()),
     ];
     for (label, old, new) in pairs {
         if old != new {

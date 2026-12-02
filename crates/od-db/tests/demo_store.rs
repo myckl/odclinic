@@ -1583,6 +1583,19 @@ fn demo_store_round_trips_patient_demographics() {
     assert_eq!(reread.admit_date, NaiveDate::from_ymd_opt(2025, 2, 2));
 }
 #[test]
+fn demo_store_round_trips_patient_appt_mod() {
+    let store = Backend::Demo(seeded());
+    let mut patient = store.get_patient(1).unwrap().unwrap();
+    assert_eq!(patient.appt_mod_note, "Call ahead");
+    patient.appt_mod_note = "Updated".into();
+    patient.smoking_snomed = "123".into();
+    store.upsert_patient(&patient).unwrap();
+
+    let reread = store.get_patient(1).unwrap().unwrap();
+    assert_eq!(reread.appt_mod_note, "Updated");
+    assert_eq!(reread.smoking_snomed, "123");
+}
+#[test]
 fn demo_store_adds_and_updates_disease_rows() {
     let store = Backend::Demo(seeded());
     let def_num = store.list_disease_defs().unwrap()[0].disease_def_num;
