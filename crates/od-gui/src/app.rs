@@ -3330,7 +3330,7 @@ impl OdApp {
                 .frame(
                     egui::Frame::new()
                         .fill(theme::paper())
-                        .inner_margin(egui::Margin::same(16)),
+                        .inner_margin(egui::Margin::same(20)),
                 )
                 .show(ui, |ui| {
                     if self.show_settings {
@@ -3350,7 +3350,7 @@ impl OdApp {
             .frame(
                 egui::Frame::new()
                     .fill(theme::paper())
-                    .inner_margin(egui::Margin::same(16)),
+                    .inner_margin(egui::Margin::same(20)),
             )
             .show(ui, |ui| {
                 if let Some(err) = self.error.clone() {
@@ -3432,7 +3432,7 @@ impl OdApp {
     fn side_bar(&mut self, ui: &mut Ui) {
         egui::Panel::left("module_bar")
             .resizable(false)
-            .default_size(148.0)
+            .default_size(168.0)
             .show(ui, |ui| {
                 ui.add_space(10.0);
 

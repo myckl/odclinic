@@ -293,7 +293,7 @@ impl<'a> AppWindow<'a> {
         add_contents: impl FnOnce(&mut egui::Ui) -> R,
     ) -> Option<egui::InnerResponse<Option<R>>> {
         let rect = ctx.content_rect();
-        let max_size = (rect.size() - Vec2::splat(16.0)).max(Vec2::new(240.0, 160.0));
+        let max_size = (rect.size() - Vec2::splat(24.0)).max(Vec2::new(280.0, 180.0));
         self.inner
             .constrain_to(rect)
             .max_size(max_size)
