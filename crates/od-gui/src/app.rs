@@ -1346,7 +1346,7 @@ pub fn run() -> eframe::Result<()> {
         "odclinic — Open Dental Rust port",
         options,
         Box::new(|cc| {
-            theme::apply(&cc.egui_ctx);
+            theme::apply(&cc.egui_ctx, false);
             let app = OdApp::try_new().map_err(|err| {
                 Box::<dyn std::error::Error + Send + Sync>::from(std::io::Error::other(err))
             })?;
@@ -1823,6 +1823,7 @@ struct OdApp {
     store: Arc<dyn Store>,
     db_label: String,
     features: FeatureSettings,
+    theme_dark: Option<bool>,
     module: Module,
     show_settings: bool,
     preferences: preferences::PreferencesDialog,
@@ -2269,6 +2270,7 @@ impl OdApp {
             store,
             db_label,
             features,
+            theme_dark: None,
             module: Module::Appointments,
             show_settings: false,
             preferences: preferences::PreferencesDialog::default(),
@@ -3305,6 +3307,11 @@ impl OdApp {
     }
 
     fn render(&mut self, ui: &mut egui::Ui) {
+        let dark = self.features.enabled(FeatureKey::DarkMode);
+        if self.theme_dark != Some(dark) {
+            theme::apply(ui.ctx(), dark);
+            self.theme_dark = Some(dark);
+        }
         let ctx = ui.ctx().clone();
         // Keep the session in step with the live RequireLogin switch so the
         // login screen's Settings escape hatch can unlock or lock the app
@@ -3415,7 +3422,7 @@ impl OdApp {
 
     fn side_bar_module(&mut self, ui: &mut Ui, module: Module) {
         let selected = !self.show_settings && self.module == module;
-        if ui.selectable_label(selected, module.label()).clicked() {
+        if ui.selectable_label(selected, format!("{}  {}", module.icon(), module.label())).clicked() {
             self.module = module;
             self.show_settings = false;
             self.refresh();

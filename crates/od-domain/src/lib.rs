@@ -60,6 +60,18 @@ impl Module {
         }
     }
 
+    pub fn icon(self) -> &'static str {
+        match self {
+            Module::Appointments => "📅",
+            Module::Family => "👤",
+            Module::Account => "💳",
+            Module::TreatmentPlan => "🦷",
+            Module::Chart => "📋",
+            Module::Reports => "📊",
+            Module::Setup => "⚙",
+        }
+    }
+
     pub fn feature_key(self) -> FeatureKey {
         match self {
             Module::Appointments => FeatureKey::ModuleAppointments,
@@ -105,6 +117,8 @@ pub enum FeatureKey {
     PatientDemographicsParity,
     /// Expose the appointment-modification note and smoking SNOMED status.
     PatientApptModParity,
+    /// Switch the whole UI to a dark surface with a teal accent.
+    DarkMode,
     PatientDelete,
     /// Printable patient intake/medical-history forms built from existing records.
     PatientFormsEnabled,
@@ -234,7 +248,7 @@ pub enum FeatureKey {
 }
 
 impl FeatureKey {
-    pub const ALL: [Self; 129] = [
+    pub const ALL: [Self; 130] = [
         Self::ModuleAppointments,
         Self::ModuleFamily,
         Self::ModuleAccount,
@@ -249,6 +263,7 @@ impl FeatureKey {
         Self::PatientContactParity,
         Self::PatientDemographicsParity,
         Self::PatientApptModParity,
+        Self::DarkMode,
         Self::PatientDelete,
         Self::PatientFormsEnabled,
         Self::AppointmentCreate,
@@ -382,6 +397,7 @@ impl FeatureKey {
             Self::PatientContactParity => "patient_contact_parity",
             Self::PatientDemographicsParity => "patient_demographics_parity",
             Self::PatientApptModParity => "patient_appt_mod_parity",
+            Self::DarkMode => "dark_mode",
             Self::PatientDelete => "patient_delete",
             Self::PatientFormsEnabled => "patient_forms_enabled",
             Self::AppointmentCreate => "appointment_create",
@@ -516,6 +532,7 @@ impl FeatureKey {
             Self::PatientContactParity => "Contact & preferences",
             Self::PatientDemographicsParity => "Employment, school & ward",
             Self::PatientApptModParity => "Appointment note & smoking",
+            Self::DarkMode => "Dark mode",
             Self::PatientDelete => "Delete patients",
             Self::PatientFormsEnabled => "Patient forms",
             Self::AppointmentCreate => "New appointments",
@@ -652,6 +669,7 @@ impl FeatureKey {
             Self::PatientContactParity => "Show patient contact and preference fields in the patient editor: preferred name, salutation, language, country and the OD contact-method preferences (confirm, contact, recall, confidential). On by default. OD writes require ODCLINIC_ALLOW_OD_WRITES=1.",
             Self::PatientDemographicsParity => "Show patient employment, school and ward demographics in the patient editor: employer, employment note, student status, school name, ward and admit/first-visit/deceased dates. On by default. OD writes require ODCLINIC_ALLOW_OD_WRITES=1.",
             Self::PatientApptModParity => "Show the appointment-modification note and smoking SNOMED status in the patient editor. On by default. OD writes require ODCLINIC_ALLOW_OD_WRITES=1.",
+            Self::DarkMode => "Use a dark surface with a teal accent across the whole app. Off by default (light theme).",
             Self::PatientDelete => "Show the Delete patient button.",
             Self::PatientFormsEnabled => "Show printable patient intake/medical-history forms in Family. Forms are generated from existing patient, patientnote and disease rows, can be printed as HTML or saved as PDF, and are audited. On by default.",
             Self::AppointmentCreate => "Show the New appointment button.",
@@ -787,6 +805,7 @@ impl FeatureKey {
             | Self::PatientApptModParity
             | Self::PatientDelete
             | Self::PatientFormsEnabled => "Family",
+            Self::DarkMode => "Appearance",
             Self::AppointmentCreate
             | Self::AppointmentEdit
             | Self::AppointmentDelete

@@ -14,44 +14,96 @@ fn rgb(r: u8, g: u8, b: u8) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static DARK_MODE: AtomicBool = AtomicBool::new(false);
+
+pub fn set_dark_mode(dark: bool) {
+    DARK_MODE.store(dark, Ordering::Relaxed);
+}
+
+pub fn is_dark() -> bool {
+    DARK_MODE.load(Ordering::Relaxed)
+}
+
 pub fn ink() -> Color32 {
-    rgb(23, 46, 54)
+    if is_dark() {
+        rgb(232, 238, 240)
+    } else {
+        rgb(23, 46, 54)
+    }
 }
 
 pub fn muted() -> Color32 {
-    rgb(93, 115, 122)
+    if is_dark() {
+        rgb(150, 168, 172)
+    } else {
+        rgb(93, 115, 122)
+    }
 }
 
 pub fn paper() -> Color32 {
-    rgb(247, 249, 249)
+    if is_dark() {
+        rgb(22, 28, 30)
+    } else {
+        rgb(247, 249, 249)
+    }
 }
 
 pub fn panel() -> Color32 {
-    rgb(237, 242, 243)
+    if is_dark() {
+        rgb(30, 38, 40)
+    } else {
+        rgb(237, 242, 243)
+    }
 }
 
 pub fn line() -> Color32 {
-    rgb(203, 214, 216)
+    if is_dark() {
+        rgb(52, 64, 68)
+    } else {
+        rgb(203, 214, 216)
+    }
 }
 
 pub fn teal() -> Color32 {
-    rgb(15, 111, 108)
+    if is_dark() {
+        rgb(70, 185, 175)
+    } else {
+        rgb(15, 111, 108)
+    }
 }
 
 pub fn success() -> Color32 {
-    rgb(47, 109, 83)
+    if is_dark() {
+        rgb(80, 170, 120)
+    } else {
+        rgb(47, 109, 83)
+    }
 }
 
 pub fn danger() -> Color32 {
-    rgb(163, 48, 43)
+    if is_dark() {
+        rgb(210, 90, 80)
+    } else {
+        rgb(163, 48, 43)
+    }
 }
 
 pub fn warning() -> Color32 {
-    rgb(138, 90, 18)
+    if is_dark() {
+        rgb(210, 160, 60)
+    } else {
+        rgb(138, 90, 18)
+    }
 }
 
 pub fn info() -> Color32 {
-    rgb(48, 92, 145)
+    if is_dark() {
+        rgb(90, 145, 200)
+    } else {
+        rgb(48, 92, 145)
+    }
 }
 
 /// Quiet, distinguishable hues for provider lanes on the scheduling board.
@@ -95,7 +147,8 @@ pub fn status_fill(status: od_domain::AppointmentStatus) -> Color32 {
 }
 
 /// Apply the design tokens to every egui style (light and dark).
-pub fn apply(ctx: &egui::Context) {
+pub fn apply(ctx: &egui::Context, dark: bool) {
+    set_dark_mode(dark);
     ctx.all_styles_mut(|style| {
         style.text_styles = [
             (
@@ -125,7 +178,7 @@ pub fn apply(ctx: &egui::Context) {
         style.spacing.extra_text_line_spacing = 3.0;
 
         let visuals = &mut style.visuals;
-        visuals.dark_mode = false;
+        visuals.dark_mode = dark;
         visuals.override_text_color = Some(ink());
         visuals.weak_text_color = Some(muted());
         visuals.hyperlink_color = teal();
