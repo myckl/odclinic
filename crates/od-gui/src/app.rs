@@ -4117,17 +4117,29 @@ impl OdApp {
             self.features.enabled(FeatureKey::PatientEdit) && self.can(Permission::PATIENT_CREATE);
         let can_delete_patients =
             self.features.enabled(FeatureKey::PatientDelete) && self.can(Permission::PATIENT_EDIT);
-        ui.horizontal(|ui| {
-            if show_patient_search {
-                ui.label("Search:");
-                ui.add(egui::TextEdit::singleline(&mut self.search).desired_width(220.0));
-            }
-            if can_create_patients && ui.button("+ New patient").clicked() {
-                self.patient_picker_target = PatientPickerTarget::Global;
-                self.open_new_patient();
-            }
-        });
-        ui.separator();
+        egui::Frame::new()
+            .fill(theme::panel())
+            .stroke(egui::Stroke::new(1.0, theme::line()))
+            .corner_radius(egui::CornerRadius::same(8))
+            .inner_margin(egui::Margin::symmetric(14, 10))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("Patients").size(18.0).strong());
+                    ui.add_space(12.0);
+                    if show_patient_search {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.search)
+                                .desired_width(260.0)
+                                .hint_text("Search name, chart or phone"),
+                        );
+                    }
+                    if can_create_patients && ui.button("+ New patient").clicked() {
+                        self.patient_picker_target = PatientPickerTarget::Global;
+                        self.open_new_patient();
+                    }
+                });
+            });
+        ui.add_space(10.0);
 
         let query = if show_patient_search {
             self.search.as_str()
@@ -4143,6 +4155,16 @@ impl OdApp {
             HashMap::new()
         };
 
+        egui::ScrollArea::vertical()
+            .id_salt("family_workspace")
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+        egui::Frame::new()
+            .fill(theme::panel())
+            .stroke(egui::Stroke::new(1.0, theme::line()))
+            .corner_radius(egui::CornerRadius::same(8))
+            .inner_margin(egui::Margin::same(12))
+            .show(ui, |ui| {
         egui::Grid::new("patient_grid")
             .num_columns(if show_badges { 7 } else { 6 })
             .striped(true)
@@ -4189,12 +4211,22 @@ impl OdApp {
                     ui.end_row();
                 }
             });
+            });
 
         if let Some(num) = self.selected_patient {
             let patient = self.store.get_patient(num).unwrap_or_default();
             if let Some(patient) = patient {
-                ui.separator();
-                ui.heading(patient.display_name());
+                ui.add_space(10.0);
+                egui::Frame::new()
+                    .fill(theme::panel())
+                    .stroke(egui::Stroke::new(1.0, theme::teal()))
+                    .corner_radius(egui::CornerRadius::same(8))
+                    .inner_margin(egui::Margin::same(14))
+                    .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(patient.display_name()).size(20.0).strong());
+                    ui.label(egui::RichText::new(format!("#{}", patient.pat_num)).color(theme::muted()));
+                });
                 ui.horizontal(|ui| {
                     if can_edit_patients && ui.button("Edit patient").clicked() {
                         self.patient_picker_target = PatientPickerTarget::Global;
@@ -4268,8 +4300,10 @@ impl OdApp {
                         }
                     });
                 }
+                    });
             }
         }
+        });
     }
 
     fn open_patient_history(&mut self, pat_num: Id) {
@@ -4426,7 +4460,13 @@ impl OdApp {
             .resizable(true)
             .default_width(700.0)
             .show(ctx, |ui| {
-                ui.heading(&patient_name);
+                ui.set_min_width(660.0);
+                ui.label(egui::RichText::new(&patient_name).size(21.0).strong());
+                ui.label(
+                    egui::RichText::new("Patient workspace · account, chart and clinical actions")
+                        .small()
+                        .color(theme::muted()),
+                );
                 ui.horizontal_wrapped(|ui| {
                     for candidate in RegistryTab::ALL {
                         if ui
@@ -13658,6 +13698,25 @@ impl OdApp {
             .resizable(true)
             .default_width(window_width)
             .show(ctx, |ui| {
+                ui.set_min_width(500.0);
+                ui.spacing_mut().text_edit_width = 280.0;
+                ui.label(
+                    egui::RichText::new(if is_existing {
+                        "Patient details"
+                    } else {
+                        "Create patient"
+                    })
+                    .size(18.0)
+                    .strong(),
+                );
+                ui.label(
+                    egui::RichText::new(
+                        "Use the sections below to update this patient's individual chart.",
+                    )
+                    .small()
+                    .color(theme::muted()),
+                );
+                ui.separator();
                 ui.horizontal(|ui| {
                     ui.label("First");
                     ui.text_edit_singleline(&mut patient.f_name);
