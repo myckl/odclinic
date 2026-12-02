@@ -11,6 +11,8 @@ open-source port) with all Wave 0–5 work integrated.
 - Clinical record editing, prescriptions, procedures, treatment plans, billing,
   payment plans, reports, scheduling board, recalls/ASAP, collections, forms.
 - UI polish: softer spacing, larger radii, window shadows.
+- Full shell redesign: deep blue-green navigation spine, saffron attention
+  accent, active-patient context card and wider workspace rail.
 
 ## Package contents
 - `odclinic.exe` — release binary

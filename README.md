@@ -418,6 +418,11 @@ permissions `PaymentCreate=15`, `PaymentEdit=16`, `AdjustmentCreate=17`,
   smoking** (`patient_appt_mod_parity`, on by default, Family). Editing still
   needs the OD Patient Edit permission; OD writes require
   `ODCLINIC_ALLOW_OD_WRITES=1`.
+* **Visual system:** The desktop shell uses a calm command-center layout:
+  deep blue-green navigation chrome, pale mineral work surfaces, a saffron
+  attention accent, a wider workspace rail and a dedicated active-patient
+  context card. Existing workflows remain dense and keyboard-friendly while
+  dialogs, controls and status surfaces share one visual language.
   paysplits − received insurance, estimates shown separately), ledger of
   procedures/adjustments/paysplits, read-only claim and statement views, and
   write-capable **Record adjustment** / **Record payment** dialogs gated by the

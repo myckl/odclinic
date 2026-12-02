@@ -3426,7 +3426,14 @@ impl OdApp {
 
     fn side_bar_module(&mut self, ui: &mut Ui, module: Module) {
         let selected = !self.show_settings && self.module == module;
-        if ui.selectable_label(selected, format!("{}  {}", module.icon(), module.label())).clicked() {
+        if ui
+            .selectable_label(
+                selected,
+                egui::RichText::new(format!("{}  {}", module.icon(), module.label()))
+                    .color(theme::nav_text()),
+            )
+            .clicked()
+        {
             self.module = module;
             self.show_settings = false;
             self.refresh();
@@ -3436,11 +3443,22 @@ impl OdApp {
     fn side_bar(&mut self, ui: &mut Ui) {
         egui::Panel::left("module_bar")
             .resizable(false)
-            .default_size(168.0)
+            .default_size(188.0)
+            .frame(
+                egui::Frame::new()
+                    .fill(theme::nav())
+                    .inner_margin(egui::Margin::symmetric(12, 16)),
+            )
             .show(ui, |ui| {
-                ui.add_space(10.0);
+                ui.add_space(4.0);
+                ui.label(
+                    egui::RichText::new("WORKSPACE")
+                        .small()
+                        .strong()
+                        .color(theme::accent()),
+                );
 
-                ui.label(egui::RichText::new("Care").color(theme::muted()).small());
+                ui.label(egui::RichText::new("Care").color(theme::nav_text()).strong());
                 for module in [
                     Module::Appointments,
                     Module::Family,
@@ -3454,7 +3472,7 @@ impl OdApp {
 
                 ui.add_space(12.0);
                 ui.separator();
-                ui.label(egui::RichText::new("Money").color(theme::muted()).small());
+                ui.label(egui::RichText::new("Money").color(theme::nav_text()).strong());
                 for module in [Module::Account, Module::Reports] {
                     if self.can_module(module) {
                         self.side_bar_module(ui, module);
@@ -3463,19 +3481,24 @@ impl OdApp {
 
                 ui.add_space(12.0);
                 ui.separator();
-                ui.label(egui::RichText::new("System").color(theme::muted()).small());
+                ui.label(egui::RichText::new("System").color(theme::nav_text()).strong());
                 if self.can_module(Module::Setup) {
                     self.side_bar_module(ui, Module::Setup);
                 }
                 if ui
-                    .selectable_label(self.show_settings, "Show features")
+                    .selectable_label(
+                        self.show_settings,
+                        egui::RichText::new("Show features").color(theme::nav_text()),
+                    )
                     .clicked()
                 {
                     self.show_settings = true;
                     self.preferences.open = false;
                 }
                 if self.features.enabled(FeatureKey::ShowPreferences)
-                    && ui.button("Preferences…").clicked()
+                    && ui
+                        .button(egui::RichText::new("Preferences…").color(theme::nav_text()))
+                        .clicked()
                 {
                     preferences::open(self);
                     self.show_settings = false;

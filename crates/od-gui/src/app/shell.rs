@@ -571,15 +571,25 @@ impl OdApp {
 }
 
 pub(super) fn menu_bar(app: &mut OdApp, ui: &mut Ui) {
-    egui::Panel::top("od_menu").show(ui, |ui| {
+    egui::Panel::top("od_menu")
+        .frame(
+            egui::Frame::new()
+                .fill(theme::nav())
+                .inner_margin(egui::Margin::symmetric(12, 7)),
+        )
+        .show(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.add_space(8.0);
-            ui.label(RichText::new("odclinic").color(theme::teal()).strong());
+            ui.label(
+                RichText::new("odclinic")
+                    .size(17.0)
+                    .color(theme::nav_text())
+                    .strong(),
+            );
             ui.separator();
 
             let mut clicked = Vec::new();
             for (label, items) in shell_menus(&app.features) {
-                ui.menu_button(label, |ui| {
+                ui.menu_button(RichText::new(label).color(theme::nav_text()), |ui| {
                     if items.is_empty() {
                         ui.label(RichText::new("Unavailable in Settings").weak().small());
                         return;
@@ -601,7 +611,11 @@ pub(super) fn menu_bar(app: &mut OdApp, ui: &mut Ui) {
                     ui.label(RichText::new(&app.db_label).color(theme::muted()).small());
                 }
                 if let Some(session) = &app.session {
-                    ui.label(format!("Signed in: {}", session.user_name));
+                    ui.label(
+                        RichText::new(format!("Signed in: {}", session.user_name))
+                            .small()
+                            .color(theme::nav_text()),
+                    );
                 }
             });
 
@@ -609,14 +623,18 @@ pub(super) fn menu_bar(app: &mut OdApp, ui: &mut Ui) {
                 app.apply_shell_action(action);
             }
         });
-    });
+        });
 }
 
 pub(super) fn patient_banner(app: &mut OdApp, ui: &mut Ui) {
-    egui::Panel::top("patient_banner").show(ui, |ui| {
+    egui::Panel::top("patient_banner")
+        .frame(egui::Frame::new().fill(theme::paper()))
+        .show(ui, |ui| {
         egui::Frame::new()
-            .fill(theme::paper())
-            .inner_margin(egui::Margin::symmetric(12, 4))
+            .fill(theme::panel())
+            .stroke(egui::Stroke::new(1.0, theme::line()))
+            .corner_radius(egui::CornerRadius::same(8))
+            .inner_margin(egui::Margin::symmetric(16, 8))
             .show(ui, |ui| {
                 let patient = app
                     .selected_patient
@@ -632,7 +650,12 @@ pub(super) fn patient_banner(app: &mut OdApp, ui: &mut Ui) {
                 let mut action = None;
 
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new("PATIENT").color(theme::muted()).small());
+                    ui.label(
+                        RichText::new("ACTIVE PATIENT")
+                            .color(theme::accent())
+                            .small()
+                            .strong(),
+                    );
                     match &patient {
                         Some(patient) => {
                             ui.label(
