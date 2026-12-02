@@ -171,11 +171,11 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
         ]
         .into();
 
-        style.spacing.item_spacing = Vec2::new(10.0, 8.0);
-        style.spacing.window_margin = Margin::same(16);
-        style.spacing.button_padding = Vec2::new(14.0, 6.0);
-        style.spacing.interact_size = Vec2::new(48.0, 28.0);
-        style.spacing.extra_text_line_spacing = 3.0;
+        style.spacing.item_spacing = Vec2::new(8.0, 6.0);
+        style.spacing.window_margin = Margin::same(18);
+        style.spacing.button_padding = Vec2::new(16.0, 7.0);
+        style.spacing.interact_size = Vec2::new(44.0, 26.0);
+        style.spacing.extra_text_line_spacing = 4.0;
 
         let visuals = &mut style.visuals;
         visuals.dark_mode = dark;
@@ -191,15 +191,21 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
         visuals.panel_fill = panel();
         visuals.window_fill = paper();
         visuals.window_stroke = Stroke::new(1.0, line());
-        visuals.window_corner_radius = CornerRadius::same(8);
-        visuals.menu_corner_radius = CornerRadius::same(6);
+        visuals.window_shadow = egui::Shadow {
+            offset: [0, 4],
+            blur: 12,
+            spread: 0,
+            color: Color32::from_black_alpha(40),
+        };
+        visuals.window_corner_radius = CornerRadius::same(10);
+        visuals.menu_corner_radius = CornerRadius::same(8);
 
         let stroke = |color| Stroke::new(1.0, color);
         visuals.widgets.noninteractive = WidgetVisuals {
             bg_fill: panel(),
             weak_bg_fill: panel(),
             bg_stroke: stroke(line()),
-            corner_radius: CornerRadius::same(4),
+            corner_radius: CornerRadius::same(6),
             fg_stroke: stroke(ink()),
             expansion: 0.0,
         };
@@ -207,7 +213,7 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
             bg_fill: rgb(244, 248, 248),
             weak_bg_fill: rgb(244, 248, 248),
             bg_stroke: stroke(line()),
-            corner_radius: CornerRadius::same(4),
+            corner_radius: CornerRadius::same(6),
             fg_stroke: stroke(ink()),
             expansion: 0.0,
         };
@@ -215,7 +221,7 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
             bg_fill: rgb(224, 240, 237),
             weak_bg_fill: rgb(224, 240, 237),
             bg_stroke: stroke(teal()),
-            corner_radius: CornerRadius::same(4),
+            corner_radius: CornerRadius::same(6),
             fg_stroke: stroke(ink()),
             expansion: 0.0,
         };
@@ -223,7 +229,7 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
             bg_fill: rgb(205, 227, 223),
             weak_bg_fill: rgb(205, 227, 223),
             bg_stroke: stroke(teal()),
-            corner_radius: CornerRadius::same(4),
+            corner_radius: CornerRadius::same(6),
             fg_stroke: stroke(ink()),
             expansion: 0.0,
         };
