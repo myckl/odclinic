@@ -89,6 +89,10 @@ pub enum FeatureKey {
     ModuleSetup,
     PatientSearch,
     PatientEdit,
+    /// Expose the rest of the persisted OD patient fields (billing type,
+    /// identifiers, status, clinic/site, public-health fields). Guarantor remains
+    /// read-only because odclinic keeps one account per patient.
+    PatientEditParity,
     PatientDelete,
     /// Printable patient intake/medical-history forms built from existing records.
     PatientFormsEnabled,
@@ -218,7 +222,7 @@ pub enum FeatureKey {
 }
 
 impl FeatureKey {
-    pub const ALL: [Self; 124] = [
+    pub const ALL: [Self; 125] = [
         Self::ModuleAppointments,
         Self::ModuleFamily,
         Self::ModuleAccount,
@@ -228,6 +232,7 @@ impl FeatureKey {
         Self::ModuleSetup,
         Self::PatientSearch,
         Self::PatientEdit,
+        Self::PatientEditParity,
         Self::PatientDelete,
         Self::PatientFormsEnabled,
         Self::AppointmentCreate,
@@ -356,6 +361,7 @@ impl FeatureKey {
             Self::ModuleSetup => "module_setup",
             Self::PatientSearch => "patient_search",
             Self::PatientEdit => "patient_edit",
+            Self::PatientEditParity => "patient_edit_parity",
             Self::PatientDelete => "patient_delete",
             Self::PatientFormsEnabled => "patient_forms_enabled",
             Self::AppointmentCreate => "appointment_create",
@@ -485,6 +491,7 @@ impl FeatureKey {
             Self::ModuleSetup => "Setup module",
             Self::PatientSearch => "Patient search box",
             Self::PatientEdit => "Edit patients",
+            Self::PatientEditParity => "Full patient editor fields",
             Self::PatientDelete => "Delete patients",
             Self::PatientFormsEnabled => "Patient forms",
             Self::AppointmentCreate => "New appointments",
@@ -616,6 +623,7 @@ impl FeatureKey {
             Self::ModuleSetup => "Show or hide the Setup module. Settings stays available either way.",
             Self::PatientSearch => "Show the search box. When off, the full patient list is shown.",
             Self::PatientEdit => "Allow editing patient details.",
+            Self::PatientEditParity => "Show the persisted OD patient fields kept out of the compact editor: address 2, work phone, billing type, chart number, SSN, Medicaid ID, status, clinic, county, site, grade level and treatment urgency. The SSN stays masked and is never written to the audit note. Guarantor is read-only because odclinic treats each patient as an individual account. On by default.",
             Self::PatientDelete => "Show the Delete patient button.",
             Self::PatientFormsEnabled => "Show printable patient intake/medical-history forms in Family. Forms are generated from existing patient, patientnote and disease rows, can be printed as HTML or saved as PDF, and are audited. On by default.",
             Self::AppointmentCreate => "Show the New appointment button.",
@@ -745,6 +753,7 @@ impl FeatureKey {
             | Self::ModuleSetup => "Modules",
             Self::PatientSearch
             | Self::PatientEdit
+            | Self::PatientEditParity
             | Self::PatientDelete
             | Self::PatientFormsEnabled => "Family",
             Self::AppointmentCreate
@@ -3080,6 +3089,20 @@ mod tests {
         settings.set(FeatureKey::PatientFormsEnabled, false);
         assert!(!FeatureSettings::from_text(&settings.to_text())
             .enabled(FeatureKey::PatientFormsEnabled));
+    }
+
+    #[test]
+    fn patient_edit_parity_toggle_defaults_on_and_persists() {
+        assert!(FeatureKey::PatientEditParity.default_enabled());
+        assert_eq!(
+            FeatureKey::from_config_key("patient_edit_parity"),
+            Some(FeatureKey::PatientEditParity)
+        );
+        let mut settings = FeatureSettings::default();
+        assert!(settings.enabled(FeatureKey::PatientEditParity));
+        settings.set(FeatureKey::PatientEditParity, false);
+        assert!(!FeatureSettings::from_text(&settings.to_text())
+            .enabled(FeatureKey::PatientEditParity));
     }
 
     #[test]

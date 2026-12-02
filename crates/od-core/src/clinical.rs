@@ -151,18 +151,35 @@ pub fn patient_change_note(before: &Patient, after: &Patient) -> String {
         ("DOB", format!("{:?}", before.birth_date), format!("{:?}", after.birth_date)),
         ("phone", before.home_phone.clone(), after.home_phone.clone()),
         ("mobile", before.wireless_phone.clone(), after.wireless_phone.clone()),
+        ("work phone", before.wk_phone.clone(), after.wk_phone.clone()),
         ("email", before.email.clone(), after.email.clone()),
         ("address", before.address.clone(), after.address.clone()),
+        ("address 2", before.address2.clone(), after.address2.clone()),
         ("city", before.city.clone(), after.city.clone()),
         ("state", before.state.clone(), after.state.clone()),
         ("zip", before.zip.clone(), after.zip.clone()),
+        ("county", before.county.clone(), after.county.clone()),
         ("gender", before.gender.label().to_string(), after.gender.label().to_string()),
         ("title", before.title.clone(), after.title.clone()),
+        ("status", before.pat_status.to_string(), after.pat_status.to_string()),
+        ("billing type", before.billing_type.to_string(), after.billing_type.to_string()),
+        ("chart number", before.chart_number.clone(), after.chart_number.clone()),
+        ("Medicaid ID", before.medicaid_id.clone(), after.medicaid_id.clone()),
+        ("guarantor", before.guarantor.to_string(), after.guarantor.to_string()),
+        ("clinic", before.clinic_num.to_string(), after.clinic_num.to_string()),
+        ("site", before.site_num.to_string(), after.site_num.to_string()),
+        ("grade level", before.grade_level.to_string(), after.grade_level.to_string()),
+        ("treatment urgency", before.urgency.to_string(), after.urgency.to_string()),
+        ("primary provider", before.primary_provider_num.to_string(), after.primary_provider_num.to_string()),
     ];
     for (label, old, new) in pairs {
         if old != new {
             changes.push(format!("{label}: '{old}' -> '{new}'"));
         }
+    }
+    if before.ssn != after.ssn {
+        // Never put a raw SSN into the security log.
+        changes.push("SSN changed".to_string());
     }
     if changes.is_empty() {
         format!("Patient {} saved", after.pat_num)
@@ -264,6 +281,50 @@ mod tests {
     }
 
     #[test]
+    fn patient_change_note_covers_parity_fields_without_raw_ssn() {
+        let before = Patient {
+            pat_num: 9,
+            ssn: "111-22-3333".into(),
+            ..Default::default()
+        };
+        let after = Patient {
+            pat_num: 9,
+            address2: "Suite 4".into(),
+            wk_phone: "555-0102".into(),
+            billing_type: 3,
+            chart_number: "CH-9".into(),
+            ssn: "999-88-7777".into(),
+            medicaid_id: "MED-9".into(),
+            pat_status: 2,
+            county: "Demo".into(),
+            site_num: 7,
+            grade_level: 6,
+            urgency: 3,
+            primary_provider_num: 5,
+            ..Default::default()
+        };
+        let note = patient_change_note(&before, &after);
+        for expected in [
+            "address 2",
+            "work phone",
+            "billing type",
+            "chart number",
+            "Medicaid ID",
+            "status",
+            "county",
+            "site",
+            "grade level",
+            "treatment urgency",
+            "primary provider",
+            "SSN changed",
+        ] {
+            assert!(note.contains(expected), "missing {expected}: {note}");
+        }
+        assert!(!note.contains("111-22-3333"), "{note}");
+        assert!(!note.contains("999-88-7777"), "{note}");
+    }
+
+    #[test]
     fn appointment_history_action_round_trips_od_codes() {
         for action in AppointmentChangeAction::ALL {
             assert_eq!(AppointmentChangeAction::from_od(action.as_od()), action);
@@ -284,7 +345,6 @@ mod tests {
 #[cfg(test)]
 mod procedure_tests {
     use super::*;
-    use od_domain::*;
 
     fn proc(pat_num: u32, apt_num: u32, tooth: &str, surf: &str, range: &str) -> Procedure {
         Procedure {

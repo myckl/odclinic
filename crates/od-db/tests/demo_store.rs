@@ -311,6 +311,42 @@ fn demo_store_patient_crud_and_search() {
 }
 
 #[test]
+fn demo_store_patient_edit_parity_fields_round_trip() {
+    let store = seeded();
+    let mut patient = store.list_patients().unwrap().remove(0);
+    let pat_num = patient.pat_num;
+    patient.address2 = "Suite 4".into();
+    patient.wk_phone = "555-0102".into();
+    patient.billing_type = 3;
+    patient.chart_number = "CH-9".into();
+    patient.ssn = "999-88-7777".into();
+    patient.medicaid_id = "MED-9".into();
+    patient.pat_status = 2;
+    patient.county = "Demo".into();
+    patient.site_num = 7;
+    patient.grade_level = 6;
+    patient.urgency = 3;
+    patient.guarantor = pat_num;
+    patient.clinic_num = 2;
+    store.upsert_patient(&patient).unwrap();
+
+    let saved = store.get_patient(pat_num).unwrap().unwrap();
+    assert_eq!(saved.address2, "Suite 4");
+    assert_eq!(saved.wk_phone, "555-0102");
+    assert_eq!(saved.billing_type, 3);
+    assert_eq!(saved.chart_number, "CH-9");
+    assert_eq!(saved.ssn, "999-88-7777");
+    assert_eq!(saved.medicaid_id, "MED-9");
+    assert_eq!(saved.pat_status, 2);
+    assert_eq!(saved.county, "Demo");
+    assert_eq!(saved.site_num, 7);
+    assert_eq!(saved.grade_level, 6);
+    assert_eq!(saved.urgency, 3);
+    assert_eq!(saved.guarantor, pat_num);
+    assert_eq!(saved.clinic_num, 2);
+}
+
+#[test]
 fn demo_store_appointment_crud_range_and_patient_cascade() {
     let store = seeded();
     let from = at(2099, 1, 1, 0, 0);

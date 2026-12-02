@@ -87,6 +87,68 @@ struct PaymentRow {
     amount_text: String,
 }
 
+/// OD `PatientStatus` names, in the same order as the enum. Deleted is only
+/// offered while the patient is already deleted, matching
+/// `Patients.GetPatientStatuses`.
+const OD_PATIENT_STATUSES: [(u8, &str); 7] = [
+    (0, "Patient"),
+    (1, "NonPatient"),
+    (2, "Inactive"),
+    (3, "Archived"),
+    (4, "Deleted"),
+    (5, "Deceased"),
+    (6, "Prospective"),
+];
+
+/// OD `PatientGrade` names.
+const OD_GRADE_LEVELS: [(i8, &str); 17] = [
+    (0, "Unknown"),
+    (1, "First"),
+    (2, "Second"),
+    (3, "Third"),
+    (4, "Fourth"),
+    (5, "Fifth"),
+    (6, "Sixth"),
+    (7, "Seventh"),
+    (8, "Eighth"),
+    (9, "Ninth"),
+    (10, "Tenth"),
+    (11, "Eleventh"),
+    (12, "Twelfth"),
+    (13, "PrenatalWIC"),
+    (14, "PreK"),
+    (15, "Kindergarten"),
+    (16, "Other"),
+];
+
+/// OD `TreatmentUrgency` names.
+const OD_TREATMENT_URGENCIES: [(i8, &str); 4] =
+    [(0, "Unknown"), (1, "NoProblems"), (2, "NeedsCare"), (3, "Urgent")];
+
+fn patient_status_label(status: u8) -> String {
+    OD_PATIENT_STATUSES
+        .iter()
+        .find(|(value, _)| *value == status)
+        .map(|(_, label)| (*label).to_string())
+        .unwrap_or_else(|| format!("Unknown ({status})"))
+}
+
+fn patient_grade_label(grade: i8) -> &'static str {
+    OD_GRADE_LEVELS
+        .iter()
+        .find(|(value, _)| *value == grade)
+        .map(|(_, label)| *label)
+        .unwrap_or("Unknown")
+}
+
+fn patient_urgency_label(urgency: i8) -> &'static str {
+    OD_TREATMENT_URGENCIES
+        .iter()
+        .find(|(value, _)| *value == urgency)
+        .map(|(_, label)| *label)
+        .unwrap_or("Unknown")
+}
+
 /// Open a local file with the system's default handler (browser or PDF viewer).
 fn open_in_browser(target: &str) -> Result<(), String> {
     #[cfg(target_os = "windows")]
@@ -13421,11 +13483,57 @@ impl OdApp {
         let providers = self.providers.clone();
         let is_existing = patient.pat_num != 0;
         let history_on = self.features.enabled(FeatureKey::PatientCorrectionHistory);
+        let parity_on = self.features.enabled(FeatureKey::PatientEditParity);
+        let mut billing_types = if parity_on {
+            sorted_definitions(
+                &self.definitions,
+                Some(DefinitionCategory::BILLING_TYPES),
+                false,
+            )
+        } else {
+            Vec::new()
+        };
+        if parity_on
+            && patient.billing_type != 0
+            && !billing_types
+                .iter()
+                .any(|definition| definition.def_num == patient.billing_type)
+        {
+            if let Some(definition) = self
+                .definitions
+                .iter()
+                .find(|definition| definition.def_num == patient.billing_type)
+            {
+                billing_types.push(definition.clone());
+            }
+        }
+        let billing_label = billing_types
+            .iter()
+            .find(|definition| definition.def_num == patient.billing_type)
+            .map(|definition| definition.item_name.clone())
+            .unwrap_or_else(|| {
+                if patient.billing_type == 0 {
+                    "None".into()
+                } else {
+                    format!("#{}", patient.billing_type)
+                }
+            });
+        let sites = if parity_on {
+            self.store.list_sites().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let clinics = if parity_on {
+            self.store.list_clinics().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let window_width = if parity_on { 540.0 } else { 460.0 };
 
         theme::AppWindow::new("Patient — Edit / Correct")
             .open(&mut self.patient_edit_open)
             .resizable(true)
-            .default_width(460.0)
+            .default_width(window_width)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
                     ui.label("First");
@@ -13457,6 +13565,12 @@ impl OdApp {
                     ui.label("Mobile");
                     ui.text_edit_singleline(&mut patient.wireless_phone);
                 });
+                if parity_on {
+                    ui.horizontal(|ui| {
+                        ui.label("Work  ");
+                        ui.text_edit_singleline(&mut patient.wk_phone);
+                    });
+                }
                 ui.horizontal(|ui| {
                     ui.label("Email ");
                     ui.text_edit_singleline(&mut patient.email);
@@ -13465,6 +13579,12 @@ impl OdApp {
                     ui.label("Address");
                     ui.text_edit_singleline(&mut patient.address);
                 });
+                if parity_on {
+                    ui.horizontal(|ui| {
+                        ui.label("Addr 2 ");
+                        ui.text_edit_singleline(&mut patient.address2);
+                    });
+                }
                 ui.horizontal(|ui| {
                     ui.label("City   ");
                     ui.text_edit_singleline(&mut patient.city);
@@ -13477,6 +13597,12 @@ impl OdApp {
                     ui.label("Zip    ");
                     ui.text_edit_singleline(&mut patient.zip);
                 });
+                if parity_on {
+                    ui.horizontal(|ui| {
+                        ui.label("County ");
+                        ui.text_edit_singleline(&mut patient.county);
+                    });
+                }
                 ui.horizontal(|ui| {
                     ui.label("Gender");
                     egui::ComboBox::from_id_salt("gender")
@@ -13510,6 +13636,163 @@ impl OdApp {
                             }
                         });
                 });
+                if parity_on {
+                    ui.separator();
+                    ui.label(
+                        egui::RichText::new("OPEN DENTAL PATIENT FIELDS")
+                            .small()
+                            .color(theme::muted()),
+                    );
+                    ui.horizontal(|ui| {
+                        ui.label("Patient #");
+                        if is_existing {
+                            ui.label(patient.pat_num.to_string());
+                        } else {
+                            ui.label("assigned on save");
+                        }
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Status   ");
+                        egui::ComboBox::from_id_salt("patient_status")
+                            .selected_text(patient_status_label(patient.pat_status))
+                            .show_ui(ui, |ui| {
+                                let show_deleted = patient.pat_status == 4;
+                                for (value, label) in OD_PATIENT_STATUSES {
+                                    if value == 4 && !show_deleted {
+                                        continue;
+                                    }
+                                    ui.selectable_value(&mut patient.pat_status, value, label);
+                                }
+                            });
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Billing  ");
+                        egui::ComboBox::from_id_salt("patient_billing_type")
+                            .selected_text(billing_label.clone())
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut patient.billing_type, 0, "None");
+                                for definition in &billing_types {
+                                    ui.selectable_value(
+                                        &mut patient.billing_type,
+                                        definition.def_num,
+                                        &definition.item_name,
+                                    );
+                                }
+                            });
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Chart # ");
+                        ui.text_edit_singleline(&mut patient.chart_number);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("SSN     ");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut patient.ssn)
+                                .password(true)
+                                .hint_text("masked; never written to the audit note"),
+                        );
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Medicaid");
+                        ui.text_edit_singleline(&mut patient.medicaid_id);
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Clinic  ");
+                        let current = clinics
+                            .iter()
+                            .find(|clinic| clinic.clinic_num == patient.clinic_num)
+                            .map(|clinic| {
+                                if clinic.abbr.is_empty() {
+                                    clinic.description.clone()
+                                } else {
+                                    format!("{} — {}", clinic.abbr, clinic.description)
+                                }
+                            })
+                            .unwrap_or_else(|| {
+                                if patient.clinic_num == 0 {
+                                    "None".into()
+                                } else {
+                                    format!("#{}", patient.clinic_num)
+                                }
+                            });
+                        egui::ComboBox::from_id_salt("patient_clinic")
+                            .selected_text(current)
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut patient.clinic_num, 0, "None");
+                                for clinic in &clinics {
+                                    ui.selectable_value(
+                                        &mut patient.clinic_num,
+                                        clinic.clinic_num,
+                                        format!("{} — {}", clinic.abbr, clinic.description),
+                                    );
+                                }
+                            });
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Site    ");
+                        let current = sites
+                            .iter()
+                            .find(|site| site.site_num == patient.site_num)
+                            .map(|site| site.description.clone())
+                            .unwrap_or_else(|| {
+                                if patient.site_num == 0 {
+                                    "None".into()
+                                } else {
+                                    format!("#{}", patient.site_num)
+                                }
+                            });
+                        egui::ComboBox::from_id_salt("patient_site")
+                            .selected_text(current)
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut patient.site_num, 0, "None");
+                                for site in &sites {
+                                    ui.selectable_value(
+                                        &mut patient.site_num,
+                                        site.site_num,
+                                        &site.description,
+                                    );
+                                }
+                            });
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Grade   ");
+                        egui::ComboBox::from_id_salt("patient_grade")
+                            .selected_text(patient_grade_label(patient.grade_level))
+                            .show_ui(ui, |ui| {
+                                for (value, label) in OD_GRADE_LEVELS {
+                                    ui.selectable_value(&mut patient.grade_level, value, label);
+                                }
+                            });
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Urgency ");
+                        egui::ComboBox::from_id_salt("patient_urgency")
+                            .selected_text(patient_urgency_label(patient.urgency))
+                            .show_ui(ui, |ui| {
+                                for (value, label) in OD_TREATMENT_URGENCIES {
+                                    ui.selectable_value(&mut patient.urgency, value, label);
+                                }
+                            });
+                    });
+                    ui.horizontal(|ui| {
+                        ui.label("Guarantor");
+                        if patient.guarantor == 0 || patient.guarantor == patient.pat_num {
+                            ui.label("Self (individual account)");
+                        } else {
+                            ui.label(format!(
+                                "#{} (read-only; family linking is off)",
+                                patient.guarantor
+                            ));
+                        }
+                    });
+                    ui.label(
+                        egui::RichText::new(
+                            "Guarantor stays read-only: odclinic keeps every patient as an individual account.",
+                        )
+                        .weak()
+                        .small(),
+                    );
+                }
                 if history_on && is_existing {
                     ui.separator();
                     ui.label("Correction reason (saved with the before-snapshot):");

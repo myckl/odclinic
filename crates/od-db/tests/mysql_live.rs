@@ -366,6 +366,16 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
     patient.f_name = "TEMP".into();
     patient.billing_type = billing_type as u32;
     patient.chart_number = "ODCLINIC-WAVE0-STORE".into();
+    patient.address2 = "Suite 4".into();
+    patient.wk_phone = "555-0102".into();
+    patient.ssn = "999-88-7777".into();
+    patient.medicaid_id = "MED-9".into();
+    patient.pat_status = 0;
+    patient.county = "Demo".into();
+    patient.site_num = 0;
+    patient.grade_level = 6;
+    patient.urgency = 3;
+    patient.clinic_num = 0;
     store
         .upsert_patient(&patient)
         .expect("store upsert_patient failed under AllowOdWrites");
@@ -377,6 +387,14 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
             (pat_num,),
         )
         .expect("patient readback failed");
+    let parity_read: Option<(String, String, String, String, String, i64, i32, i32, i64)> = conn
+        .exec_first(
+            "SELECT COALESCE(Address2,''),COALESCE(WkPhone,''),COALESCE(SSN,''),\
+             COALESCE(MedicaidID,''),COALESCE(County,''),SiteNum,GradeLevel,Urgency,ClinicNum \
+             FROM patient WHERE PatNum = ?",
+            (pat_num,),
+        )
+        .expect("patient parity readback failed");
 
     store
         .delete_patient(pat_num)
@@ -428,6 +446,26 @@ fn mysql_wave0_store_writes_od_shaped_fixtures() {
     assert_eq!(read_user, user_num, "OD audit user was not persisted");
     assert_eq!(read_hash, "", "unreproducible SecurityHash must not be fabricated");
     assert_eq!(soft_delete, Some(4), "OD deletes patients with PatStatus=4");
+    let (
+        read_address2,
+        read_wk_phone,
+        read_ssn,
+        read_medicaid,
+        read_county,
+        read_site,
+        read_grade,
+        read_urgency,
+        read_clinic,
+    ) = parity_read.expect("patient parity fields missing on readback");
+    assert_eq!(read_address2, "Suite 4");
+    assert_eq!(read_wk_phone, "555-0102");
+    assert_eq!(read_ssn, "999-88-7777");
+    assert_eq!(read_medicaid, "MED-9");
+    assert_eq!(read_county, "Demo");
+    assert_eq!(read_site, 0);
+    assert_eq!(read_grade, 6);
+    assert_eq!(read_urgency, 3);
+    assert_eq!(read_clinic, 0);
 
     let (read_confirmed, read_apt_user, read_apt_hash) =
         appointment_read.expect("inserted appointment missing on readback");
