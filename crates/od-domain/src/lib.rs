@@ -93,6 +93,8 @@ impl Module {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum FeatureKey {
     ModuleAppointments,
+    /// Show the daily dashboard (today's visits, upcoming, birthdays, timer).
+    DashboardEnabled,
     ModuleFamily,
     ModuleAccount,
     ModuleTreatmentPlan,
@@ -248,8 +250,9 @@ pub enum FeatureKey {
 }
 
 impl FeatureKey {
-    pub const ALL: [Self; 130] = [
+    pub const ALL: [Self; 131] = [
         Self::ModuleAppointments,
+        Self::DashboardEnabled,
         Self::ModuleFamily,
         Self::ModuleAccount,
         Self::ModuleTreatmentPlan,
@@ -384,6 +387,7 @@ impl FeatureKey {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::ModuleAppointments => "module_appointments",
+            Self::DashboardEnabled => "dashboard_enabled",
             Self::ModuleFamily => "module_family",
             Self::ModuleAccount => "module_account",
             Self::ModuleTreatmentPlan => "module_treatment_plan",
@@ -519,6 +523,7 @@ impl FeatureKey {
     pub fn label(self) -> &'static str {
         match self {
             Self::ModuleAppointments => "Appointments module",
+            Self::DashboardEnabled => "Dashboard",
             Self::ModuleFamily => "Family module",
             Self::ModuleAccount => "Account module",
             Self::ModuleTreatmentPlan => "Treatment Plan module",
@@ -656,6 +661,7 @@ impl FeatureKey {
     pub fn description(self) -> &'static str {
         match self {
             Self::ModuleAppointments => "Show or hide the Appointments module in the menu and side bar.",
+            Self::DashboardEnabled => "Show the daily dashboard (today's visits, upcoming, birthdays, chairside timer) inside Appointments.",
             Self::ModuleFamily => "Show or hide the Family module in the menu and side bar.",
             Self::ModuleAccount => "Show or hide the Account module in the menu and side bar.",
             Self::ModuleTreatmentPlan => "Show or hide the Treatment Plan module in the menu and side bar.",
@@ -791,6 +797,7 @@ impl FeatureKey {
     pub fn category(self) -> &'static str {
         match self {
             Self::ModuleAppointments
+            | Self::DashboardEnabled
             | Self::ModuleFamily
             | Self::ModuleAccount
             | Self::ModuleTreatmentPlan

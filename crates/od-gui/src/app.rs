@@ -1826,6 +1826,8 @@ struct OdApp {
     theme_dark: Option<bool>,
     module: Module,
     show_settings: bool,
+    show_appointment_dashboard: bool,
+    chairside_timer_start: Option<std::time::Instant>,
     preferences: preferences::PreferencesDialog,
 
     patients: Vec<Patient>,
@@ -2273,6 +2275,8 @@ impl OdApp {
             theme_dark: None,
             module: Module::Appointments,
             show_settings: false,
+            show_appointment_dashboard: false,
+            chairside_timer_start: None,
             preferences: preferences::PreferencesDialog::default(),
             patients: Vec::new(),
             providers: Vec::new(),
@@ -3489,6 +3493,27 @@ impl OdApp {
     // ---------------------------------------------------------------- Appointments
 
     fn appointments_ui(&mut self, ui: &mut Ui) {
+        if self.features.enabled(FeatureKey::DashboardEnabled) {
+            ui.horizontal(|ui| {
+                if ui
+                    .selectable_label(self.show_appointment_dashboard, "Dashboard")
+                    .clicked()
+                {
+                    self.show_appointment_dashboard = true;
+                }
+                if ui
+                    .selectable_label(!self.show_appointment_dashboard, "Agenda")
+                    .clicked()
+                {
+                    self.show_appointment_dashboard = false;
+                }
+            });
+            ui.separator();
+        }
+        if self.features.enabled(FeatureKey::DashboardEnabled) && self.show_appointment_dashboard {
+            self.appointment_dashboard_ui(ui);
+            return;
+        }
         egui::Frame::new()
             .fill(theme::panel())
             .corner_radius(egui::CornerRadius::same(6))
@@ -14135,6 +14160,100 @@ impl OdApp {
         } else if self.patient_edit_open {
             self.patient_edit = Some(patient);
         }
+    }
+
+    fn appointment_dashboard_ui(&mut self, ui: &mut Ui) {
+        let today = Local::now().date_naive();
+        ui.heading("Dashboard");
+        ui.label(format!("Today: {}", today.format("%A, %B %d, %Y")));
+        ui.separator();
+
+        // Today's visits
+        ui.strong("Today's visits");
+        let mut today_appts: Vec<&Appointment> = self
+            .appointments
+            .iter()
+            .filter(|a| a.apt_datetime.date() == today)
+            .collect();
+        today_appts.sort_by_key(|a| a.apt_datetime);
+        if today_appts.is_empty() {
+            ui.weak("No appointments today.");
+        } else {
+            for apt in today_appts {
+                let name = patient_name(&self.patients, apt.pat_num);
+                ui.horizontal(|ui| {
+                    ui.label(format!("{}", apt.apt_datetime.format("%H:%M")));
+                    ui.label(&name);
+                    ui.weak(format!("#{}", apt.pat_num));
+                });
+            }
+        }
+        ui.separator();
+
+        // Upcoming (next 7 days)
+        ui.strong("Upcoming (next 7 days)");
+        let end = today + chrono::Duration::days(7);
+        let mut upcoming: Vec<&Appointment> = self
+            .appointments
+            .iter()
+            .filter(|a| {
+                let d = a.apt_datetime.date();
+                d > today && d <= end
+            })
+            .collect();
+        upcoming.sort_by_key(|a| a.apt_datetime);
+        if upcoming.is_empty() {
+            ui.weak("No upcoming appointments.");
+        } else {
+            for apt in upcoming.into_iter().take(10) {
+                let name = patient_name(&self.patients, apt.pat_num);
+                ui.horizontal(|ui| {
+                    ui.label(format!("{}", apt.apt_datetime.format("%a %d %H:%M")));
+                    ui.label(&name);
+                });
+            }
+        }
+        ui.separator();
+
+        // Birthdays this month
+        ui.strong("Birthdays this month");
+        let month = today.month();
+        let mut birthdays: Vec<&Patient> = self
+            .patients
+            .iter()
+            .filter(|p| p.birth_date.map(|d| d.month() == month).unwrap_or(false))
+            .collect();
+        birthdays.sort_by_key(|p| p.birth_date.map(|d| d.day()).unwrap_or(0));
+        if birthdays.is_empty() {
+            ui.weak("No birthdays this month.");
+        } else {
+            for p in birthdays.into_iter().take(10) {
+                let day = p.birth_date.map(|d| d.day()).unwrap_or(0);
+                ui.horizontal(|ui| {
+                    ui.label(format!("{:02}", day));
+                    ui.label(p.display_name());
+                });
+            }
+        }
+        ui.separator();
+
+        // Chairside timer
+        ui.strong("Chairside timer");
+        ui.horizontal(|ui| {
+            if ui.button("Start").clicked() {
+                self.chairside_timer_start = Some(std::time::Instant::now());
+            }
+            if ui.button("Stop").clicked() {
+                self.chairside_timer_start = None;
+            }
+            if let Some(start) = self.chairside_timer_start {
+                let elapsed = start.elapsed().as_secs();
+                ui.label(format!("{}:{:02}", elapsed / 60, elapsed % 60));
+                ui.ctx().request_repaint();
+            } else {
+                ui.label("0:00");
+            }
+        });
     }
 
     fn recall_window(&mut self, ctx: &egui::Context) {
