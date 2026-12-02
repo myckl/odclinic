@@ -182,48 +182,48 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
         visuals.override_text_color = Some(ink());
         visuals.weak_text_color = Some(muted());
         visuals.hyperlink_color = teal();
-        visuals.faint_bg_color = rgb(243, 246, 246);
+        visuals.faint_bg_color = rgb(239, 244, 244);
         visuals.extreme_bg_color = rgb(255, 255, 255);
-        visuals.text_edit_bg_color = Some(rgb(252, 254, 254));
-        visuals.code_bg_color = rgb(238, 242, 243);
+        visuals.text_edit_bg_color = Some(rgb(251, 253, 253));
+        visuals.code_bg_color = rgb(234, 240, 241);
         visuals.warn_fg_color = rgb(138, 90, 18);
         visuals.error_fg_color = rgb(163, 48, 43);
         visuals.panel_fill = panel();
         visuals.window_fill = paper();
         visuals.window_stroke = Stroke::new(1.0, line());
-        visuals.window_corner_radius = CornerRadius::same(12);
-        visuals.menu_corner_radius = CornerRadius::same(8);
+        visuals.window_corner_radius = CornerRadius::same(8);
+        visuals.menu_corner_radius = CornerRadius::same(6);
 
         let stroke = |color| Stroke::new(1.0, color);
         visuals.widgets.noninteractive = WidgetVisuals {
             bg_fill: panel(),
             weak_bg_fill: panel(),
             bg_stroke: stroke(line()),
-            corner_radius: CornerRadius::same(8),
+            corner_radius: CornerRadius::same(4),
             fg_stroke: stroke(ink()),
             expansion: 0.0,
         };
         visuals.widgets.inactive = WidgetVisuals {
-            bg_fill: rgb(248, 251, 251),
-            weak_bg_fill: rgb(248, 251, 251),
+            bg_fill: rgb(244, 248, 248),
+            weak_bg_fill: rgb(244, 248, 248),
             bg_stroke: stroke(line()),
-            corner_radius: CornerRadius::same(8),
+            corner_radius: CornerRadius::same(4),
             fg_stroke: stroke(ink()),
             expansion: 0.0,
         };
         visuals.widgets.hovered = WidgetVisuals {
-            bg_fill: rgb(232, 244, 242),
-            weak_bg_fill: rgb(232, 244, 242),
+            bg_fill: rgb(224, 240, 237),
+            weak_bg_fill: rgb(224, 240, 237),
             bg_stroke: stroke(teal()),
-            corner_radius: CornerRadius::same(8),
+            corner_radius: CornerRadius::same(4),
             fg_stroke: stroke(ink()),
             expansion: 0.0,
         };
         visuals.widgets.active = WidgetVisuals {
-            bg_fill: rgb(214, 234, 230),
-            weak_bg_fill: rgb(214, 234, 230),
+            bg_fill: rgb(205, 227, 223),
+            weak_bg_fill: rgb(205, 227, 223),
             bg_stroke: stroke(teal()),
-            corner_radius: CornerRadius::same(8),
+            corner_radius: CornerRadius::same(4),
             fg_stroke: stroke(ink()),
             expansion: 0.0,
         };
