@@ -115,6 +115,87 @@ export async function moveAppointment(
   return updated;
 }
 
+export type Provider = { id: string; name: string; abbr: string };
+
+export type PatientMatch = {
+  patNum: number;
+  name: string;
+  phone: string;
+  birthDate: string;
+};
+
+export type NewAppointment = {
+  patNum: number;
+  start: string;
+  lengthMin: number;
+  operatoryId: string;
+  providerId: string;
+  notes: string;
+};
+
+const demoProviders: Provider[] = [
+  { id: "1", name: "Dr. Brian Albert", abbr: "DOC1" },
+  { id: "2", name: "Dr. Sarah Lexington", abbr: "HYG2" },
+  { id: "3", name: "Doctor Overflow", abbr: "HYG1" },
+];
+
+const demoPatients: PatientMatch[] = [
+  { patNum: 11, name: "Allowed, Allen", phone: "(253)687-9654", birthDate: "1980-06-05" },
+  { patNum: 12, name: "Allowed, Anna", phone: "(253)687-9654", birthDate: "1984-02-07" },
+  { patNum: 13, name: "Copay, Candi", phone: "(245)698-3265", birthDate: "1990-03-08" },
+  { patNum: 15, name: "Smith, John", phone: "(536)624-5871", birthDate: "1979-06-23" },
+  { patNum: 9, name: "Medicaid, Marvin", phone: "", birthDate: "1964-06-08" },
+];
+
+export async function listProviders(): Promise<Provider[]> {
+  if (inTauri()) {
+    return call<Provider[]>("list_providers");
+  }
+  return demoProviders;
+}
+
+export async function searchPatients(query: string): Promise<PatientMatch[]> {
+  if (inTauri()) {
+    return call<PatientMatch[]>("search_patients", { query });
+  }
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  return demoPatients.filter((p) => p.name.toLowerCase().includes(q) || p.phone.includes(q));
+}
+
+export async function createAppointment(input: NewAppointment): Promise<Appointment> {
+  if (inTauri()) {
+    const raw = await call<RawAppointment>("create_appointment", { request: input });
+    return fromRaw(raw);
+  }
+  const patient = demoPatients.find((p) => p.patNum === input.patNum);
+  if (!patient) throw new Error("Choose a patient before scheduling.");
+  const rows = demoCache?.rows ?? [];
+  const end = addMinutes(input.start, input.lengthMin);
+  const clash = rows.find(
+    (row) =>
+      row.operatory === input.operatoryId &&
+      row.start < end &&
+      input.start < row.end,
+  );
+  if (clash) {
+    throw new Error(`That time overlaps ${clash.patient} at ${clash.start.slice(11, 16)}. Choose another time or operatory.`);
+  }
+  const created: Appointment = {
+    id: String(Date.now()),
+    patient: patient.name,
+    patNum: patient.patNum,
+    start: input.start,
+    end,
+    lengthMin: input.lengthMin,
+    operatory: input.operatoryId,
+    status: "Scheduled",
+    notes: input.notes,
+  };
+  if (demoCache) demoCache.rows = [...demoCache.rows, created];
+  return created;
+}
+
 export function toDateKey(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

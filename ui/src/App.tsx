@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { MenuBar } from "./components/MenuBar";
 import { MiniCalendar } from "./components/MiniCalendar";
 import { AppointmentGrid } from "./components/AppointmentGrid";
-import { getAppInfo, listAppointments, listOperatories, moveAppointment, toDateKey } from "./api";
-import type { AppInfo } from "./api";
+import { NewAppointmentDialog } from "./components/NewAppointmentDialog";
+import type { Prefill } from "./components/NewAppointmentDialog";
+import { getAppInfo, listAppointments, listOperatories, listProviders, moveAppointment, toDateKey } from "./api";
+import type { AppInfo, Provider } from "./api";
 import { demoOperatories } from "./data/demo";
 import type { Appointment, Operatory } from "./data/demo";
 
@@ -18,13 +20,26 @@ export default function App() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [openedId, setOpenedId] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [newPrefill, setNewPrefill] = useState<Prefill | null>(null);
 
   useEffect(() => {
     getAppInfo().then(setInfo).catch((err) => setMessage(String(err)));
     listOperatories()
       .then(setOperatories)
       .catch((err) => setMessage(`Could not load operatories: ${err}`));
+    listProviders()
+      .then(setProviders)
+      .catch((err) => setMessage(`Could not load providers: ${err}`));
   }, []);
+
+  const openNew = (date: Date, time = "09:00", operatoryId?: string) => {
+    if (!info?.canEditAppointments) {
+      setMessage("Appointment editing is turned off or not permitted for this user.");
+      return;
+    }
+    setNewPrefill({ date: toDateKey(date), time, operatoryId });
+  };
 
   useEffect(() => {
     let active = true;
@@ -67,7 +82,7 @@ export default function App() {
     refresh: () => setReloadToken((n) => n + 1),
     findPatient: () => setMessage("Patient search is the next bridge step."),
     newPatient: () => setMessage("New patient is available once the Family module is connected."),
-    newAppointment: () => setMessage("New appointment is the next bridge step."),
+    newAppointment: () => openNew(selectedDate),
     goToday: () => setSelectedDate(new Date()),
     setView: () => setMessage("Day view is the only schedule view in this build."),
     openModule: (name: string) => {
@@ -116,6 +131,9 @@ export default function App() {
                 <button className="btn" onClick={() => setSelectedDate(addDays(selectedDate, 1))}>
                   Next ›
                 </button>
+                <button className="btn btn-default" onClick={() => openNew(selectedDate)}>
+                  New appointment
+                </button>
                 <strong className="schedule-date">
                   {selectedDate.toLocaleDateString(undefined, {
                     weekday: "long",
@@ -136,6 +154,9 @@ export default function App() {
                 canEdit={canEdit}
                 onMove={handleMove}
                 onOpen={(apt) => setOpenedId(apt.id)}
+                onSlot={(start, operatoryId) =>
+                  openNew(selectedDate, `${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}`, operatoryId)
+                }
               />
             </>
           ) : (
@@ -146,6 +167,20 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {newPrefill && (
+        <NewAppointmentDialog
+          prefill={newPrefill}
+          operatories={operatories}
+          providers={providers}
+          onClose={() => setNewPrefill(null)}
+          onSaved={(apt) => {
+            setNewPrefill(null);
+            setMessage(`Scheduled ${apt.patient} at ${apt.start.slice(11, 16)} (${apt.lengthMin} min)`);
+            setReloadToken((n) => n + 1);
+          }}
+        />
+      )}
 
       {opened && (
         <div className="dialog-backdrop" onClick={() => setOpenedId(null)}>

@@ -66,6 +66,14 @@ struct PatientDto {
     birth_date: String,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProviderDto {
+    id: String,
+    name: String,
+    abbr: String,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct MoveRequest {
@@ -73,6 +81,17 @@ struct MoveRequest {
     start: String,
     length_min: u32,
     operatory_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateRequest {
+    pat_num: Id,
+    start: String,
+    length_min: u32,
+    operatory_id: String,
+    provider_id: String,
+    notes: String,
 }
 
 fn open_store(features: &FeatureSettings) -> Result<(Arc<dyn Store>, String), String> {
@@ -304,6 +323,118 @@ mod tests {
     }
 }
 
+#[tauri::command]
+fn list_providers(state: State<'_, AppState>) -> Result<Vec<ProviderDto>, String> {
+    Ok(state
+        .store
+        .list_providers()?
+        .into_iter()
+        .filter(|p| !p.is_hidden)
+        .map(|p| ProviderDto {
+            id: p.provider_num.to_string(),
+            name: p.display_name(),
+            abbr: p.abbreviation,
+        })
+        .collect())
+}
+
+/// Create a scheduled visit. Refuses bookings that overlap another visit in
+/// the same operatory or with the same provider, so the grid never shows a
+/// double booking that the user did not explicitly accept.
+#[tauri::command]
+fn create_appointment(request: CreateRequest, state: State<'_, AppState>) -> Result<AppointmentDto, String> {
+    if !(state.features.enabled(FeatureKey::AppointmentCreate)
+        && od_core::auth::can(Permission::APPOINTMENT_CREATE, &session(), enforce(&state)))
+    {
+        return Err("Creating appointments is turned off or not permitted for this user.".into());
+    }
+    if request.pat_num == 0 {
+        return Err("Choose a patient before scheduling.".into());
+    }
+    let patient = state
+        .store
+        .get_patient(request.pat_num)?
+        .ok_or_else(|| format!("Patient #{} does not exist", request.pat_num))?;
+    if patient.pat_status == 4 {
+        return Err(format!("{} is deleted and cannot be scheduled.", patient.display_name()));
+    }
+    if request.length_min == 0 || request.length_min > 24 * 60 {
+        return Err("Appointment length must be between 1 and 1440 minutes.".into());
+    }
+    let start = parse_start(&request.start)?;
+    let operatory_num: Id = request
+        .operatory_id
+        .parse()
+        .map_err(|_| format!("Unknown operatory '{}'", request.operatory_id))?;
+    let provider_num: Id = request
+        .provider_id
+        .parse()
+        .map_err(|_| format!("Unknown provider '{}'", request.provider_id))?;
+
+    let candidate = Appointment {
+        apt_num: 0,
+        pat_num: request.pat_num,
+        apt_datetime: start,
+        apt_length: request.length_min,
+        apt_status: AppointmentStatus::Scheduled,
+        operatory_num,
+        provider_num,
+        clinic_num: 1,
+        notes: request.notes.trim().to_string(),
+        pattern: pattern_for_length(request.length_min),
+        ..Default::default()
+    };
+
+    let day = start.date();
+    let from = day.and_hms_opt(0, 0, 0).ok_or("invalid start of day")?;
+    let day_visits = state.store.list_appointments(from, from + Duration::days(1))?;
+    let clashes = od_core::schedule_conflicts(&candidate, &day_visits);
+    if !clashes.is_empty() {
+        let names = patient_names(&state)?;
+        let who: Vec<String> = day_visits
+            .iter()
+            .filter(|apt| clashes.contains(&apt.apt_num))
+            .map(|apt| {
+                let name = names
+                    .get(&apt.pat_num)
+                    .cloned()
+                    .unwrap_or_else(|| format!("#{}", apt.pat_num));
+                format!("{name} at {}", apt.apt_datetime.format("%H:%M"))
+            })
+            .collect();
+        return Err(format!(
+            "That time overlaps {}. Choose another time or operatory.",
+            who.join(", ")
+        ));
+    }
+
+    let new_num = state.store.upsert_appointment(&candidate)?;
+    if state.features.enabled(FeatureKey::AuditAppointmentChanges) {
+        let event = SecurityEvent {
+            security_log_num: 0,
+            perm_type: Permission::APPOINTMENT_CREATE,
+            user_num: session().user_num,
+            log_datetime: Local::now().naive_local(),
+            log_text: format!(
+                "Appointment {new_num} scheduled for {} at {} for {} min in operatory {}",
+                patient.display_name(),
+                start.format(DATE_TIME),
+                request.length_min,
+                operatory_num
+            ),
+            pat_num: request.pat_num,
+        };
+        state.store.append_security_log(&event)?;
+    }
+
+    let saved = state
+        .store
+        .get_appointment(new_num)?
+        .ok_or("The new appointment could not be read back")?;
+    let names = patient_names(&state)?;
+    Ok(to_dto(&saved, &names))
+}
+
 fn main() {
     let features = FeatureSettings::load();
     let (store, db_label) = match open_store(&features) {
@@ -324,7 +455,9 @@ fn main() {
             list_operatories,
             list_appointments,
             search_patients,
-            move_appointment
+            move_appointment,
+            list_providers,
+            create_appointment
         ])
         .run(tauri::generate_context!())
         .expect("error while running the odclinic desktop bridge");

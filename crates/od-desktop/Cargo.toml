@@ -5,13 +5,19 @@ edition = "2024"
 license = "GPL-2.0-only"
 description = "Tauri desktop bridge between the odclinic web UI and the Rust Store"
 
+[features]
+# Embeds ui/dist into the binary. Build the UI first (`npm run build` in ui/).
+# Turn it off with `--no-default-features` to load the Vite dev server instead.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
 [dependencies]
 od-domain = { path = "../od-domain" }
 od-db = { path = "../od-db" }
 od-core = { path = "../od-core" }
 chrono = "0.4"
 serde = { version = "1", features = ["derive"] }
-tauri = { version = "2", features = [] }
+tauri = { version = "2" }
 
 [build-dependencies]
 tauri-build = "2"

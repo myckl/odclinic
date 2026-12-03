@@ -10,11 +10,12 @@ type Props = {
   canEdit: boolean;
   onMove: (apt: Appointment, start: string, lengthMin: number, operatoryId: string) => void;
   onOpen: (apt: Appointment) => void;
+  onSlot: (start: DayPilot.Date, operatoryId: string) => void;
 };
 
 const toIso = (d: DayPilot.Date) => d.toString("yyyy-MM-ddTHH:mm:ss");
 
-export function AppointmentGrid({ date, operatories, appointments, canEdit, onMove, onOpen }: Props) {
+export function AppointmentGrid({ date, operatories, appointments, canEdit, onMove, onOpen, onSlot }: Props) {
   const startDate = new DayPilot.Date(date).toString("yyyy-MM-dd");
   const hostRef = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(480);
@@ -75,6 +76,10 @@ export function AppointmentGrid({ date, operatories, appointments, canEdit, onMo
         onEventClicked={(args) => {
           const apt = find(args.e.id());
           if (apt) onOpen(apt);
+        }}
+        onTimeRangeSelected={(args) => {
+          if (!canEdit) return;
+          onSlot(args.start, String(args.resource));
         }}
       />
     </div>

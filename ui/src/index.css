@@ -348,7 +348,125 @@ button {
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
+  gap: 6px;
   padding: 6px;
+}
+
+.dialog.wide {
+  width: 640px;
+  max-width: 96vw;
+  max-height: 96vh;
+  overflow: auto;
+}
+
+.dialog-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 8px;
+  background: var(--face);
+}
+
+.group {
+  margin: 0;
+  padding: 6px 8px 8px;
+  border: 1px solid;
+  border-color: var(--face-dark) var(--face-light) var(--face-light) var(--face-dark);
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.group legend {
+  padding: 0 4px;
+  font-weight: bold;
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  align-items: center;
+  gap: 6px;
+}
+
+.field.full {
+  margin: 0 8px;
+  grid-template-columns: 110px 1fr;
+}
+
+.field > span {
+  color: var(--muted);
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  padding: 2px 4px;
+  border: 1px solid;
+  border-color: var(--face-darker) var(--face-light) var(--face-light) var(--face-darker);
+  background: #ffffff;
+  color: var(--ink);
+  min-width: 0;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 1px dotted var(--ink);
+  outline-offset: -4px;
+}
+
+.match-list {
+  height: 130px;
+  overflow: auto;
+  border: 1px solid var(--face-dark);
+  background: #ffffff;
+}
+
+.match {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  padding: 2px 6px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: default;
+}
+
+.match:hover {
+  background: #e6ecf5;
+}
+
+.match.is-picked {
+  background: var(--select);
+  color: var(--select-ink);
+}
+
+.match.is-picked .muted {
+  color: var(--select-ink);
+}
+
+.picked {
+  padding: 2px 4px;
+}
+
+.pad {
+  padding: 6px;
+}
+
+.form-error {
+  margin: 0 8px;
+  padding: 4px 8px;
+  border: 1px solid #8b0000;
+  background: #fbe9e7;
+  color: #8b0000;
+}
+
+.btn-default {
+  font-weight: bold;
+  outline: 1px solid var(--ink);
 }
 
 /* ---------- Status bar ---------- */
