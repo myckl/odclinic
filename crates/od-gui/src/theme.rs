@@ -204,6 +204,18 @@ pub fn status_fill(status: od_domain::AppointmentStatus) -> Color32 {
     }
 }
 
+/// Consistent heading treatment for major work surfaces.
+pub fn section_heading(ui: &mut egui::Ui, title: &str, description: Option<&str>) {
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(title).size(18.0).strong().color(ink()));
+        if let Some(description) = description {
+            ui.label(egui::RichText::new(description).small().color(muted()));
+        }
+    });
+    ui.add_space(3.0);
+    ui.separator();
+}
+
 /// Apply the design tokens to every egui style (light and dark).
 pub fn apply(ctx: &egui::Context, dark: bool) {
     set_dark_mode(dark);

@@ -580,7 +580,7 @@ pub(super) fn menu_bar(app: &mut OdApp, ui: &mut Ui) {
         .show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new("odclinic")
+                RichText::new("ODCLINIC")
                     .size(17.0)
                     .color(theme::nav_text())
                     .strong(),
@@ -608,7 +608,11 @@ pub(super) fn menu_bar(app: &mut OdApp, ui: &mut Ui) {
                 }
                 if app.features.enabled(FeatureKey::ShowDatabaseLabel) {
                     ui.separator();
-                    ui.label(RichText::new(&app.db_label).color(theme::muted()).small());
+                    ui.label(
+                        RichText::new(&app.db_label)
+                            .color(theme::nav_text())
+                            .small(),
+                    );
                 }
                 if let Some(session) = &app.session {
                     ui.label(

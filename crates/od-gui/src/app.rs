@@ -3354,6 +3354,8 @@ impl OdApp {
             .frame(
                 egui::Frame::new()
                     .fill(theme::paper())
+                    .stroke(egui::Stroke::new(1.0, theme::line()))
+                    .corner_radius(egui::CornerRadius::same(10))
                     .inner_margin(egui::Margin::same(20)),
             )
             .show(ui, |ui| {
@@ -4123,9 +4125,8 @@ impl OdApp {
             .corner_radius(egui::CornerRadius::same(8))
             .inner_margin(egui::Margin::symmetric(14, 10))
             .show(ui, |ui| {
+                theme::section_heading(ui, "Patients", Some("Individual charts"));
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Patients").size(18.0).strong());
-                    ui.add_space(12.0);
                     if show_patient_search {
                         ui.add(
                             egui::TextEdit::singleline(&mut self.search)
@@ -4461,11 +4462,10 @@ impl OdApp {
             .default_width(700.0)
             .show(ctx, |ui| {
                 ui.set_min_width(660.0);
-                ui.label(egui::RichText::new(&patient_name).size(21.0).strong());
-                ui.label(
-                    egui::RichText::new("Patient workspace · account, chart and clinical actions")
-                        .small()
-                        .color(theme::muted()),
+                theme::section_heading(
+                    ui,
+                    &patient_name,
+                    Some("Patient workspace · account, chart and clinical actions"),
                 );
                 ui.horizontal_wrapped(|ui| {
                     for candidate in RegistryTab::ALL {

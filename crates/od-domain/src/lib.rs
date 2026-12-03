@@ -62,12 +62,12 @@ impl Module {
 
     pub fn icon(self) -> &'static str {
         match self {
-            Module::Appointments => "📅",
-            Module::Family => "👤",
-            Module::Account => "💳",
-            Module::TreatmentPlan => "🦷",
-            Module::Chart => "📋",
-            Module::Reports => "📊",
+            Module::Appointments => "◷",
+            Module::Family => "◉",
+            Module::Account => "¤",
+            Module::TreatmentPlan => "⌁",
+            Module::Chart => "▤",
+            Module::Reports => "▥",
             Module::Setup => "⚙",
         }
     }
