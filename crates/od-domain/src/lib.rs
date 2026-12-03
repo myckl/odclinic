@@ -934,7 +934,10 @@ impl FeatureKey {
         // OD-compatible tables are kept and can be enabled at any time.
         !matches!(
             self,
-            Self::PreferDemoData | Self::InsuranceEnabled | Self::EServicesEnabled
+            Self::PreferDemoData
+                | Self::InsuranceEnabled
+                | Self::EServicesEnabled
+                | Self::DarkMode
         )
     }
 

@@ -30,7 +30,7 @@ pub fn ink() -> Color32 {
     if is_dark() {
         rgb(232, 238, 240)
     } else {
-        rgb(23, 46, 54)
+        rgb(0, 0, 0)
     }
 }
 
@@ -38,7 +38,7 @@ pub fn muted() -> Color32 {
     if is_dark() {
         rgb(150, 168, 172)
     } else {
-        rgb(93, 115, 122)
+        rgb(70, 70, 70)
     }
 }
 
@@ -46,7 +46,7 @@ pub fn paper() -> Color32 {
     if is_dark() {
         rgb(22, 28, 30)
     } else {
-        rgb(247, 249, 249)
+        rgb(243, 243, 243)
     }
 }
 
@@ -54,7 +54,7 @@ pub fn panel() -> Color32 {
     if is_dark() {
         rgb(30, 38, 40)
     } else {
-        rgb(237, 242, 243)
+        rgb(226, 226, 226)
     }
 }
 
@@ -62,7 +62,7 @@ pub fn surface() -> Color32 {
     if is_dark() {
         rgb(35, 46, 48)
     } else {
-        rgb(246, 249, 248)
+        rgb(255, 255, 255)
     }
 }
 
@@ -70,7 +70,7 @@ pub fn surface_hover() -> Color32 {
     if is_dark() {
         rgb(48, 69, 70)
     } else {
-        rgb(219, 238, 233)
+        rgb(204, 220, 240)
     }
 }
 
@@ -78,7 +78,7 @@ pub fn surface_active() -> Color32 {
     if is_dark() {
         rgb(58, 84, 82)
     } else {
-        rgb(199, 224, 219)
+        rgb(170, 196, 230)
     }
 }
 
@@ -94,7 +94,7 @@ pub fn line() -> Color32 {
     if is_dark() {
         rgb(52, 64, 68)
     } else {
-        rgb(203, 214, 216)
+        rgb(140, 140, 140)
     }
 }
 
@@ -102,7 +102,7 @@ pub fn teal() -> Color32 {
     if is_dark() {
         rgb(70, 185, 175)
     } else {
-        rgb(15, 111, 108)
+        rgb(0, 96, 170)
     }
 }
 
@@ -111,7 +111,7 @@ pub fn nav() -> Color32 {
     if is_dark() {
         rgb(18, 35, 40)
     } else {
-        rgb(25, 55, 62)
+        rgb(212, 208, 200)
     }
 }
 
@@ -128,7 +128,7 @@ pub fn nav_text() -> Color32 {
     if is_dark() {
         rgb(228, 238, 236)
     } else {
-        rgb(239, 247, 245)
+        rgb(0, 0, 0)
     }
 }
 
@@ -241,11 +241,12 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
         ]
         .into();
 
-        style.spacing.item_spacing = Vec2::new(8.0, 6.0);
-        style.spacing.window_margin = Margin::same(18);
-        style.spacing.button_padding = Vec2::new(16.0, 7.0);
-        style.spacing.interact_size = Vec2::new(36.0, 26.0);
-        style.spacing.extra_text_line_spacing = 4.0;
+        // Classic OD density: tight rows, small padding, square controls.
+        style.spacing.item_spacing = Vec2::new(5.0, 3.0);
+        style.spacing.window_margin = Margin::same(8);
+        style.spacing.button_padding = Vec2::new(8.0, 2.0);
+        style.spacing.interact_size = Vec2::new(30.0, 20.0);
+        style.spacing.extra_text_line_spacing = 1.0;
 
         let visuals = &mut style.visuals;
         visuals.dark_mode = dark;
@@ -270,28 +271,28 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
         visuals.window_fill = paper();
         visuals.window_stroke = Stroke::new(1.0, line());
         visuals.window_shadow = egui::Shadow {
-            offset: [0, 4],
-            blur: 12,
+            offset: [0, 0],
+            blur: 0,
             spread: 0,
-            color: Color32::from_black_alpha(40),
+            color: Color32::TRANSPARENT,
         };
-        visuals.window_corner_radius = CornerRadius::same(10);
-        visuals.menu_corner_radius = CornerRadius::same(8);
+        visuals.window_corner_radius = CornerRadius::same(0);
+        visuals.menu_corner_radius = CornerRadius::same(0);
 
         let stroke = |color| Stroke::new(1.0, color);
         visuals.widgets.noninteractive = WidgetVisuals {
             bg_fill: panel(),
             weak_bg_fill: panel(),
             bg_stroke: stroke(line()),
-            corner_radius: CornerRadius::same(6),
+            corner_radius: CornerRadius::same(0),
             fg_stroke: stroke(ink()),
             expansion: 0.0,
         };
         visuals.widgets.inactive = WidgetVisuals {
-            bg_fill: surface(),
-            weak_bg_fill: surface(),
+            bg_fill: panel(),
+            weak_bg_fill: panel(),
             bg_stroke: stroke(line()),
-            corner_radius: CornerRadius::same(6),
+            corner_radius: CornerRadius::same(0),
             fg_stroke: stroke(ink()),
             expansion: 0.0,
         };
@@ -299,7 +300,7 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
             bg_fill: surface_hover(),
             weak_bg_fill: surface_hover(),
             bg_stroke: stroke(teal()),
-            corner_radius: CornerRadius::same(6),
+            corner_radius: CornerRadius::same(0),
             fg_stroke: stroke(ink()),
             expansion: 0.0,
         };
@@ -307,7 +308,7 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
             bg_fill: surface_active(),
             weak_bg_fill: surface_active(),
             bg_stroke: stroke(teal()),
-            corner_radius: CornerRadius::same(6),
+            corner_radius: CornerRadius::same(0),
             fg_stroke: stroke(ink()),
             expansion: 0.0,
         };
@@ -394,7 +395,7 @@ mod tests {
     fn tokens_are_light_and_legible() {
         assert!(ink().r() < 60 && ink().g() < 80);
         assert!(teal().r() < 40 && teal().g() > 90);
-        assert!(paper().r() > 240);
+        assert!(paper().r() > 230);
         assert!(success().g() > success().r());
     }
 }
