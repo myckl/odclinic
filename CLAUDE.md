@@ -1,8 +1,34 @@
 # odclinic UI and Figma integration rules
 
 This document is the implementation contract for agents integrating Figma
-designs into odclinic. The repository is a Rust native desktop application.
-Do not assume a web stack, DOM, CSS, React, Vue, or a browser runtime.
+designs into odclinic.
+
+## Current direction (supersedes older rules below)
+
+The product UI is moving to a web client in `ui/` (React + TypeScript + Vite),
+chosen over the egui rewrite because the classic Open Dental menu bar, sharp
+calendar and draggable schedule grid are easier to get right in the DOM:
+
+- `ui/src/index.css`: classic chrome tokens (`--face`, `--select`, `--grid`).
+- `ui/src/components/MenuBar.tsx`: Radix Menubar, classic File/Schedule/... menus.
+- `ui/src/components/MiniCalendar.tsx`: sharp month grid with a Today button.
+- `ui/src/components/AppointmentGrid.tsx`: DayPilot Lite React `DayPilotCalendar`
+  (Apache-2.0), resource columns, 10-minute cells, drag-move and resize.
+- `ui/src/data/demo.ts`: demo data only. Not yet connected to the Rust backend.
+
+Rules for the web client:
+
+- Run `npm run dev` inside `ui/` for development; `npx tsc -b` and `npx vite build` must pass.
+- Do not commit `ui/node_modules` or `ui/dist`.
+- All data must come from the Rust backend (Tauri commands wrapping `Store`).
+  Do not write SQL or connect to MySQL from TypeScript.
+- Keep OD workflows and permissions in Rust; the UI only renders and dispatches actions.
+
+The rules below describe the older egui implementation. It remains in
+`crates/od-gui` until the web client reaches parity, then it is removed.
+
+Do not assume a web stack for the egui code path: that code is still a Rust
+native desktop application.
 
 ## 1. Design system structure
 
