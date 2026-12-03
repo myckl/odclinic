@@ -1,9 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MenuBar } from "./components/MenuBar";
 import { MiniCalendar } from "./components/MiniCalendar";
 import { AppointmentGrid } from "./components/AppointmentGrid";
-import { demoAppointments, operatories } from "./data/demo";
-import type { Appointment } from "./data/demo";
+import { getAppInfo, listAppointments, listOperatories, moveAppointment, toDateKey } from "./api";
+import type { AppInfo } from "./api";
+import { demoOperatories } from "./data/demo";
+import type { Appointment, Operatory } from "./data/demo";
 
 const MODULES = ["Appointments", "Family", "Chart", "Treatment Plan", "Account", "Reports", "Setup"];
 
@@ -11,16 +13,28 @@ export default function App() {
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [module, setModule] = useState("Appointments");
   const [message, setMessage] = useState<string | null>(null);
-  const [appointments, setAppointments] = useState<Appointment[]>(() => demoAppointments(new Date()));
+  const [info, setInfo] = useState<AppInfo | null>(null);
+  const [operatories, setOperatories] = useState<Operatory[]>(demoOperatories);
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [openedId, setOpenedId] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState(0);
 
-  const dayAppointments = useMemo(
-    () =>
-      appointments.filter(
-        (apt) => apt.start.slice(0, 10) === toDateKey(selectedDate),
-      ),
-    [appointments, selectedDate],
-  );
+  useEffect(() => {
+    getAppInfo().then(setInfo).catch((err) => setMessage(String(err)));
+    listOperatories()
+      .then(setOperatories)
+      .catch((err) => setMessage(`Could not load operatories: ${err}`));
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    listAppointments(selectedDate)
+      .then((rows) => active && setAppointments(rows))
+      .catch((err) => active && setMessage(`Could not load appointments: ${err}`));
+    return () => {
+      active = false;
+    };
+  }, [selectedDate, reloadToken]);
 
   const marked = useMemo(() => {
     const set = new Set<string>();
@@ -32,12 +46,28 @@ export default function App() {
   }, [appointments]);
 
   const opened = appointments.find((a) => a.id === openedId) ?? null;
+  const canEdit = info?.canEditAppointments ?? false;
+
+  const handleMove = async (apt: Appointment, start: string, lengthMin: number, operatoryId: string) => {
+    const previous = apt;
+    setAppointments((rows) =>
+      rows.map((row) => (row.id === apt.id ? { ...row, start, lengthMin, operatory: operatoryId } : row)),
+    );
+    try {
+      const saved = await moveAppointment(previous, start, lengthMin, operatoryId);
+      setAppointments((rows) => rows.map((row) => (row.id === saved.id ? saved : row)));
+      setMessage(`Appointment saved for ${saved.start.slice(11, 16)} (${lengthMin} min)`);
+    } catch (err) {
+      setMessage(`Not saved: ${err}`);
+      setReloadToken((n) => n + 1);
+    }
+  };
 
   const actions = {
-    refresh: () => setMessage("Refreshed from the demo data set."),
-    findPatient: () => setMessage("Patient search will open the Family list."),
+    refresh: () => setReloadToken((n) => n + 1),
+    findPatient: () => setMessage("Patient search is the next bridge step."),
     newPatient: () => setMessage("New patient is available once the Family module is connected."),
-    newAppointment: () => setMessage("New appointment is available once the scheduling API is connected."),
+    newAppointment: () => setMessage("New appointment is the next bridge step."),
     goToday: () => setSelectedDate(new Date()),
     setView: () => setMessage("Day view is the only schedule view in this build."),
     openModule: (name: string) => {
@@ -95,15 +125,16 @@ export default function App() {
                   })}
                 </strong>
                 <span className="muted">
-                  {dayAppointments.length} appointment{dayAppointments.length === 1 ? "" : "s"} · drag to
-                  move, drag the bottom edge to change length
+                  {appointments.length} appointment{appointments.length === 1 ? "" : "s"} ·{" "}
+                  {canEdit ? "drag to move, drag the bottom edge to change length" : "read only"}
                 </span>
               </div>
               <AppointmentGrid
                 date={selectedDate}
                 operatories={operatories}
                 appointments={appointments}
-                onChange={setAppointments}
+                canEdit={canEdit}
+                onMove={handleMove}
                 onOpen={(apt) => setOpenedId(apt.id)}
               />
             </>
@@ -125,8 +156,9 @@ export default function App() {
                 <strong>{opened.patient}</strong> · chart #{opened.patNum}
               </div>
               <div className="muted">
-                {opened.start.replace("T", " ")} – {opened.end.slice(11)} · {opened.operatory} · {opened.status}
+                {opened.start.replace("T", " ")} · {opened.lengthMin} min · {opened.operatory} · {opened.status}
               </div>
+              {opened.isAsap && <div>ASAP</div>}
             </div>
             <div className="dialog-actions">
               <button className="btn" onClick={() => setOpenedId(null)}>
@@ -139,15 +171,12 @@ export default function App() {
 
       <div className="statusbar">
         <span>{message ?? "Ready"}</span>
-        <span>Demo data · not connected to MySQL</span>
+        <span>
+          {info ? `${info.dbLabel} · ${info.userName}` : "Starting…"} · {toDateKey(selectedDate)}
+        </span>
       </div>
     </div>
   );
-}
-
-function toDateKey(d: Date) {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 function addDays(d: Date, n: number) {

@@ -11,3 +11,4 @@ Thumbs.db
 .vscode/
 build-sequence*.log
 nulp
+crates/od-desktop/gen/

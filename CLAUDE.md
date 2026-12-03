@@ -16,6 +16,20 @@ calendar and draggable schedule grid are easier to get right in the DOM:
   (Apache-2.0), resource columns, 10-minute cells, drag-move and resize.
 - `ui/src/data/demo.ts`: demo data only. Not yet connected to the Rust backend.
 
+Bridge (`crates/od-desktop`, Tauri 2):
+
+- Commands: `app_info`, `list_operatories`, `list_appointments(date)`,
+  `search_patients(query)`, `move_appointment(request)`. Add new commands to
+  `generate_handler!` in `main.rs` and mirror the DTO shape in `ui/src/api.ts`.
+- `move_appointment` follows the egui schedule board order: feature and
+  permission gate, `AppointmentChange` history snapshot, `Store::upsert_appointment`,
+  then a `SecurityEvent` audit entry. Do not skip any step.
+- Run against demo data: `npm run build` in `ui/`, then `cargo run -p od-desktop --release`.
+  Set `ODCLINIC_DB_URL` (and `ODCLINIC_ALLOW_OD_WRITES=1` to write) to use MySQL.
+- Developer loop: `npm run dev` in `ui/` (port 5173) and `cargo run -p od-desktop`
+  in debug mode, which loads the dev server.
+- The web client's `api.ts` falls back to demo data when opened in a plain browser.
+
 Rules for the web client:
 
 - Run `npm run dev` inside `ui/` for development; `npx tsc -b` and `npx vite build` must pass.

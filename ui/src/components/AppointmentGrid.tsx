@@ -1,26 +1,25 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { DayPilot, DayPilotCalendar } from "@daypilot/daypilot-lite-react";
-import { statusColors } from "../data/demo";
+import { statusColor } from "../data/demo";
 import type { Appointment, Operatory } from "../data/demo";
 
 type Props = {
   date: Date;
   operatories: Operatory[];
   appointments: Appointment[];
-  onChange: (next: Appointment[]) => void;
+  canEdit: boolean;
+  onMove: (apt: Appointment, start: string, lengthMin: number, operatoryId: string) => void;
   onOpen: (apt: Appointment) => void;
 };
 
 const toIso = (d: DayPilot.Date) => d.toString("yyyy-MM-ddTHH:mm:ss");
 
-export function AppointmentGrid({ date, operatories, appointments, onChange, onOpen }: Props) {
+export function AppointmentGrid({ date, operatories, appointments, canEdit, onMove, onOpen }: Props) {
   const startDate = new DayPilot.Date(date).toString("yyyy-MM-dd");
   const hostRef = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(480);
 
   // DayPilot needs an explicit pixel height to scroll inside its own grid.
-  // Measure the available space so the grid never pushes the status bar off
-  // screen.
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -37,20 +36,12 @@ export function AppointmentGrid({ date, operatories, appointments, onChange, onO
     start: apt.start,
     end: apt.end,
     resource: apt.operatory,
-    backColor: statusColors[apt.status],
-    borderColor: "#5a6a78",
+    backColor: statusColor(apt.status),
+    borderColor: apt.isAsap ? "#b8741a" : "#5a6a78",
     fontColor: "#000",
   }));
 
-  const updateEvent = (id: string, start: DayPilot.Date, end: DayPilot.Date, resource?: string) => {
-    onChange(
-      appointments.map((apt) =>
-        apt.id === id
-          ? { ...apt, start: toIso(start), end: toIso(end), operatory: resource ?? apt.operatory }
-          : apt,
-      ),
-    );
-  };
+  const find = (id: DayPilot.EventId) => appointments.find((a) => a.id === String(id));
 
   return (
     <div className="appt-grid" ref={hostRef}>
@@ -66,15 +57,23 @@ export function AppointmentGrid({ date, operatories, appointments, onChange, onO
         businessBeginsHour={7}
         businessEndsHour={17}
         timeFormat="Clock12Hours"
-        eventMoveHandling="Update"
-        eventResizeHandling="Update"
+        eventMoveHandling={canEdit ? "Update" : "Disabled"}
+        eventResizeHandling={canEdit ? "Update" : "Disabled"}
         timeRangeSelectedHandling="Enabled"
-        onEventMoved={(args) =>
-          updateEvent(String(args.e.id()), args.newStart, args.newEnd, String(args.newResource))
-        }
-        onEventResized={(args) => updateEvent(String(args.e.id()), args.newStart, args.newEnd)}
+        onEventMoved={(args) => {
+          const apt = find(args.e.id());
+          if (!apt) return;
+          const minutes = Math.round((args.newEnd.getTime() - args.newStart.getTime()) / 60_000);
+          onMove(apt, toIso(args.newStart), minutes, String(args.newResource));
+        }}
+        onEventResized={(args) => {
+          const apt = find(args.e.id());
+          if (!apt) return;
+          const minutes = Math.round((args.newEnd.getTime() - args.newStart.getTime()) / 60_000);
+          onMove(apt, toIso(args.newStart), minutes, apt.operatory);
+        }}
         onEventClicked={(args) => {
-          const apt = appointments.find((a) => a.id === String(args.e.id()));
+          const apt = find(args.e.id());
           if (apt) onOpen(apt);
         }}
       />

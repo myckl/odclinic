@@ -2,87 +2,66 @@ export type Operatory = {
   id: string;
   name: string;
   abbr: string;
-  color: string;
 };
 
+/** One scheduled visit as the grid sees it. Times are local, `YYYY-MM-DDTHH:mm:ss`. */
 export type Appointment = {
   id: string;
   patient: string;
   patNum: number;
   start: string;
   end: string;
+  lengthMin: number;
   operatory: string;
-  status: "Scheduled" | "Complete" | "Broken" | "Planned";
-  note?: string;
+  status: string;
+  isAsap?: boolean;
+  notes?: string;
 };
 
-export const operatories: Operatory[] = [
-  { id: "DOC1", name: "Dr. Brian Albert", abbr: "DOC1", color: "#0f6b6b" },
-  { id: "HYG2", name: "Dr. Sarah Lexington", abbr: "HYG2", color: "#2f5f9e" },
-  { id: "HYG1", name: "Doctor Overflow", abbr: "HYG1", color: "#6c4aa0" },
-  { id: "DOC2", name: "Tina", abbr: "DOC2", color: "#a0602a" },
-  { id: "BRU", name: "Bruce", abbr: "BRU", color: "#2f7a4d" },
+export const demoOperatories: Operatory[] = [
+  { id: "DOC1", name: "Dr. Brian Albert", abbr: "DOC1" },
+  { id: "HYG2", name: "Dr. Sarah Lexington", abbr: "HYG2" },
+  { id: "HYG1", name: "Doctor Overflow", abbr: "HYG1" },
+  { id: "DOC2", name: "Tina", abbr: "DOC2" },
+  { id: "BRU", name: "Bruce", abbr: "BRU" },
 ];
 
-export const statusColors: Record<Appointment["status"], string> = {
+/** Block colours keyed by the status names the Rust bridge sends. */
+export const statusColors: Record<string, string> = {
   Scheduled: "#cfe3f5",
   Complete: "#d4ebd7",
   Broken: "#f1d3d0",
   Planned: "#e2e4e4",
+  ASAP: "#f6dcae",
+  "Pin board": "#ececec",
 };
 
+export function statusColor(status: string): string {
+  return statusColors[status] ?? "#dde3e8";
+}
+
 export function demoAppointments(day: Date): Appointment[] {
-  const iso = (h: number, m: number) => {
-    const d = new Date(day);
-    d.setHours(h, m, 0, 0);
-    return toLocalIso(d);
+  const at = (h: number, m: number, lengthMin: number, id: string, patient: string, patNum: number, operatory: string, status: string) => {
+    const start = new Date(day);
+    start.setHours(h, m, 0, 0);
+    const end = new Date(start.getTime() + lengthMin * 60_000);
+    return {
+      id,
+      patient,
+      patNum,
+      start: toLocalIso(start),
+      end: toLocalIso(end),
+      lengthMin,
+      operatory,
+      status,
+    } satisfies Appointment;
   };
   return [
-    {
-      id: "1",
-      patient: "Allowed, Allen",
-      patNum: 11,
-      start: iso(8, 0),
-      end: iso(8, 30),
-      operatory: "DOC1",
-      status: "Scheduled",
-    },
-    {
-      id: "2",
-      patient: "Allowed, Allen",
-      patNum: 11,
-      start: iso(9, 20),
-      end: iso(9, 50),
-      operatory: "DOC1",
-      status: "Scheduled",
-    },
-    {
-      id: "3",
-      patient: "Smith, John",
-      patNum: 15,
-      start: iso(10, 0),
-      end: iso(11, 0),
-      operatory: "HYG2",
-      status: "Planned",
-    },
-    {
-      id: "4",
-      patient: "Copay, Candi",
-      patNum: 13,
-      start: iso(13, 0),
-      end: iso(13, 45),
-      operatory: "HYG1",
-      status: "Complete",
-    },
-    {
-      id: "5",
-      patient: "Medicaid, Marvin",
-      patNum: 9,
-      start: iso(14, 30),
-      end: iso(15, 0),
-      operatory: "DOC2",
-      status: "Broken",
-    },
+    at(8, 0, 30, "1", "Allowed, Allen", 11, "DOC1", "Scheduled"),
+    at(9, 20, 30, "2", "Allowed, Allen", 11, "DOC1", "Scheduled"),
+    at(10, 0, 60, "3", "Smith, John", 15, "HYG2", "Planned"),
+    at(13, 0, 45, "4", "Copay, Candi", 13, "HYG1", "Complete"),
+    at(14, 30, 30, "5", "Medicaid, Marvin", 9, "DOC2", "Broken"),
   ];
 }
 

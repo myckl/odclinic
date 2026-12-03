@@ -12,6 +12,7 @@
   "dependencies": {
     "@daypilot/daypilot-lite-react": "^6.3.0",
     "@radix-ui/react-menubar": "^1.2.1",
+    "@tauri-apps/api": "^2.13.0",
     "lucide-react": "^1.87.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
