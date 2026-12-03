@@ -232,7 +232,7 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
         style.spacing.item_spacing = Vec2::new(8.0, 6.0);
         style.spacing.window_margin = Margin::same(18);
         style.spacing.button_padding = Vec2::new(16.0, 7.0);
-        style.spacing.interact_size = Vec2::new(44.0, 26.0);
+        style.spacing.interact_size = Vec2::new(36.0, 26.0);
         style.spacing.extra_text_line_spacing = 4.0;
 
         let visuals = &mut style.visuals;

@@ -17,7 +17,7 @@ use std::path::PathBuf;
 
 const DAY_START_MIN: i32 = 7 * 60;
 const DAY_END_MIN: i32 = 19 * 60;
-const SNAP_MIN: i32 = 15;
+const SNAP_MIN: i32 = 10;
 const PIXELS_PER_MIN: f32 = 1.55;
 const HEADER_HEIGHT: f32 = 42.0;
 const GUTTER_WIDTH: f32 = 52.0;
@@ -946,13 +946,17 @@ impl ScheduleBoard {
                     }
                 }
 
-                for minute in (DAY_START_MIN..=DAY_END_MIN).step_by(15) {
+                // Ten-minute cadence keeps the agenda aligned with real
+                // clinic scheduling while preserving stronger hourly guides.
+                for minute in (DAY_START_MIN..=DAY_END_MIN).step_by(10) {
                     let y = body.top() + (minute - DAY_START_MIN) as f32 * PIXELS_PER_MIN;
                     let base = ui.visuals().widgets.noninteractive.bg_stroke.color;
                     let color = if minute % 60 == 0 {
                         base
+                    } else if minute % 30 == 0 {
+                        faded(base, 0.78)
                     } else {
-                        faded(base, 0.55)
+                        faded(base, 0.36)
                     };
                     ui.painter().line_segment(
                         [
@@ -1370,9 +1374,9 @@ impl ScheduleBoard {
                                     actions.push(BoardAction::ToggleAsap(apt.apt_num));
                                 }
                                 let longer = apt.clone();
-                                if ui.button("+15 min").clicked() {
+                                if ui.button("+10 min").clicked() {
                                     let mut longer = longer;
-                                    longer.apt_length = longer.apt_length.saturating_add(15);
+                                    longer.apt_length = longer.apt_length.saturating_add(10);
                                     longer.pattern = pattern_for_length(longer.apt_length);
                                     actions.push(BoardAction::SaveAppointment(
                                         longer,
@@ -1380,10 +1384,10 @@ impl ScheduleBoard {
                                     ));
                                 }
                                 let shorter = apt.clone();
-                                if ui.button("−15 min").clicked() {
+                                if ui.button("−10 min").clicked() {
                                     let mut shorter = shorter;
                                     shorter.apt_length =
-                                        shorter.apt_length.saturating_sub(15).max(15);
+                                        shorter.apt_length.saturating_sub(10).max(10);
                                     shorter.pattern = pattern_for_length(shorter.apt_length);
                                     actions.push(BoardAction::SaveAppointment(
                                         shorter,
@@ -1662,24 +1666,24 @@ impl ScheduleBoard {
                                         ui.label(
                                             RichText::new(format!("Patient #{}", recall.pat_num))
                                                 .small()
-                                                .color(theme::muted()),
+                                            .color(theme::muted()),
                                         );
                                     });
                                     ui.colored_label(state_color(state), state.label());
-                                    if can_create && ui.small_button("Schedule").clicked() {
-                                        actions.push(BoardAction::OpenNew {
-                                            date: recall_due_date(recall).unwrap_or(today),
-                                            start_min: 9 * 60,
-                                            operatory_num: 0,
-                                            provider_num: providers
-                                                .first()
-                                                .map(|p| p.provider_num)
-                                                .unwrap_or(0),
-                                            pat_num: Some(recall.pat_num),
-                                            hold_id: None,
-                                        });
-                                    }
                                 });
+                                if can_create && ui.small_button("Schedule").clicked() {
+                                    actions.push(BoardAction::OpenNew {
+                                        date: recall_due_date(recall).unwrap_or(today),
+                                        start_min: 9 * 60,
+                                        operatory_num: 0,
+                                        provider_num: providers
+                                            .first()
+                                            .map(|p| p.provider_num)
+                                            .unwrap_or(0),
+                                        pat_num: Some(recall.pat_num),
+                                        hold_id: None,
+                                    });
+                                }
                             });
                         ui.add_space(4.0);
                     }
@@ -2415,12 +2419,12 @@ mod tests {
     use chrono::Weekday;
 
     #[test]
-    fn board_minutes_snap_to_quarter_hours_and_clamp() {
+    fn board_minutes_snap_to_ten_minutes_and_clamp() {
         assert_eq!(snap_minute(420), 420);
-        assert_eq!(snap_minute(432), 435);
-        assert_eq!(snap_minute(433), 435);
+        assert_eq!(snap_minute(432), 430);
+        assert_eq!(snap_minute(433), 430);
         assert_eq!(snap_minute(0), 420);
-        assert_eq!(snap_minute(2000), 1125);
+        assert_eq!(snap_minute(2000), 1130);
     }
 
     #[test]
