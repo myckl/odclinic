@@ -937,6 +937,7 @@ pub(super) fn patient_picker_window(app: &mut OdApp, ctx: &egui::Context) {
         .default_width(760.0)
         .default_height(460.0)
         .show(ctx, |ui| {
+            ui.set_min_width(700.0);
             ui.horizontal(|ui| {
                 ui.label("Search");
                 ui.add(
@@ -957,11 +958,15 @@ pub(super) fn patient_picker_window(app: &mut OdApp, ctx: &egui::Context) {
             );
             ui.separator();
 
-            egui::Frame::new()
-                .fill(theme::paper())
-                .stroke(egui::Stroke::new(1.0, theme::line()))
-                .corner_radius(egui::CornerRadius::same(6))
+            egui::ScrollArea::horizontal()
+                .id_salt("patient_picker_table")
+                .auto_shrink([false, true])
                 .show(ui, |ui| {
+                egui::Frame::new()
+                    .fill(theme::paper())
+                    .stroke(egui::Stroke::new(1.0, theme::line()))
+                    .corner_radius(egui::CornerRadius::same(6))
+                    .show(ui, |ui| {
                     let show_badges = app.features.enabled(FeatureKey::PatientBadges);
                     egui::Grid::new("od_patient_picker_grid")
                         .num_columns(if show_badges { 7 } else { 6 })
@@ -1021,6 +1026,7 @@ pub(super) fn patient_picker_window(app: &mut OdApp, ctx: &egui::Context) {
                                 ui.end_row();
                             }
                         });
+                    });
                 });
             ui.separator();
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

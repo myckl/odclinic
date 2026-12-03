@@ -58,6 +58,38 @@ pub fn panel() -> Color32 {
     }
 }
 
+pub fn surface() -> Color32 {
+    if is_dark() {
+        rgb(35, 46, 48)
+    } else {
+        rgb(246, 249, 248)
+    }
+}
+
+pub fn surface_hover() -> Color32 {
+    if is_dark() {
+        rgb(48, 69, 70)
+    } else {
+        rgb(219, 238, 233)
+    }
+}
+
+pub fn surface_active() -> Color32 {
+    if is_dark() {
+        rgb(58, 84, 82)
+    } else {
+        rgb(199, 224, 219)
+    }
+}
+
+pub fn extreme() -> Color32 {
+    if is_dark() {
+        rgb(25, 34, 36)
+    } else {
+        rgb(255, 255, 255)
+    }
+}
+
 pub fn line() -> Color32 {
     if is_dark() {
         rgb(52, 64, 68)
@@ -208,12 +240,20 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
         visuals.override_text_color = Some(ink());
         visuals.weak_text_color = Some(muted());
         visuals.hyperlink_color = teal();
-        visuals.faint_bg_color = rgb(232, 239, 238);
-        visuals.extreme_bg_color = rgb(255, 255, 255);
-        visuals.text_edit_bg_color = Some(rgb(250, 252, 251));
-        visuals.code_bg_color = rgb(229, 237, 236);
-        visuals.warn_fg_color = rgb(138, 90, 18);
-        visuals.error_fg_color = rgb(163, 48, 43);
+        visuals.faint_bg_color = if dark {
+            rgb(31, 43, 45)
+        } else {
+            rgb(232, 239, 238)
+        };
+        visuals.extreme_bg_color = extreme();
+        visuals.text_edit_bg_color = Some(surface());
+        visuals.code_bg_color = if dark {
+            rgb(30, 43, 45)
+        } else {
+            rgb(229, 237, 236)
+        };
+        visuals.warn_fg_color = warning();
+        visuals.error_fg_color = danger();
         visuals.panel_fill = panel();
         visuals.window_fill = paper();
         visuals.window_stroke = Stroke::new(1.0, line());
@@ -236,24 +276,24 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
             expansion: 0.0,
         };
         visuals.widgets.inactive = WidgetVisuals {
-            bg_fill: rgb(246, 249, 248),
-            weak_bg_fill: rgb(246, 249, 248),
+            bg_fill: surface(),
+            weak_bg_fill: surface(),
             bg_stroke: stroke(line()),
             corner_radius: CornerRadius::same(6),
             fg_stroke: stroke(ink()),
             expansion: 0.0,
         };
         visuals.widgets.hovered = WidgetVisuals {
-            bg_fill: rgb(219, 238, 233),
-            weak_bg_fill: rgb(219, 238, 233),
+            bg_fill: surface_hover(),
+            weak_bg_fill: surface_hover(),
             bg_stroke: stroke(teal()),
             corner_radius: CornerRadius::same(6),
             fg_stroke: stroke(ink()),
             expansion: 0.0,
         };
         visuals.widgets.active = WidgetVisuals {
-            bg_fill: rgb(199, 224, 219),
-            weak_bg_fill: rgb(199, 224, 219),
+            bg_fill: surface_active(),
+            weak_bg_fill: surface_active(),
             bg_stroke: stroke(teal()),
             corner_radius: CornerRadius::same(6),
             fg_stroke: stroke(ink()),
@@ -261,7 +301,7 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
         };
         visuals.widgets.open = visuals.widgets.hovered;
         visuals.selection = Selection {
-            bg_fill: rgb(211, 231, 228),
+            bg_fill: surface_active(),
             stroke: stroke(teal()),
         };
     });
