@@ -469,6 +469,186 @@ textarea:focus {
   outline: 1px solid var(--ink);
 }
 
+.btn-danger {
+  color: #8b0000;
+  font-weight: bold;
+}
+
+.btn:disabled {
+  color: var(--face-dark);
+  cursor: default;
+}
+
+.small {
+  font-size: 11px;
+}
+
+/* ---------- Pin board ---------- */
+.pin-board {
+  border: 1px solid;
+  border-color: var(--face-dark) var(--face-light) var(--face-light) var(--face-dark);
+  background: #ffffff;
+  padding: 0 0 6px;
+}
+
+.pin-board-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 3px 6px;
+  background: var(--select);
+  color: var(--select-ink);
+  font-weight: bold;
+  margin-bottom: 6px;
+}
+
+.pin-board-head .muted {
+  color: var(--select-ink);
+}
+
+.pin-empty {
+  padding: 4px 8px;
+  color: var(--muted);
+}
+
+.pin-card {
+  margin: 0 6px 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--face-dark);
+  background: var(--face);
+  display: grid;
+  gap: 2px;
+}
+
+.pin-card-name {
+  font-weight: bold;
+}
+
+.pin-card-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.grow {
+  flex: 1;
+}
+
+.warn {
+  color: #8b0000;
+}
+
+/* ---------- Family ---------- */
+.family {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  flex: 1;
+}
+
+.family-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 0 6px;
+  border-bottom: 1px solid var(--face-dark);
+}
+
+.search {
+  width: 280px;
+}
+
+.family-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 8px;
+  min-height: 0;
+  flex: 1;
+}
+
+.table-wrap {
+  overflow: auto;
+  min-height: 0;
+  border: 1px solid var(--face-dark);
+  background: #ffffff;
+}
+
+table.grid {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+table.grid th {
+  position: sticky;
+  top: 0;
+  text-align: left;
+  padding: 3px 6px;
+  background: var(--face);
+  border-right: 1px solid var(--grid);
+  border-bottom: 1px solid var(--face-dark);
+  font-weight: bold;
+}
+
+table.grid td {
+  padding: 2px 6px;
+  border-bottom: 1px solid #e4e4e4;
+  white-space: nowrap;
+  cursor: default;
+}
+
+table.grid tbody tr:nth-child(even) td {
+  background: #f6f6f6;
+}
+
+table.grid tbody tr.is-selected td {
+  background: var(--select);
+  color: var(--select-ink);
+}
+
+.chart-card {
+  border: 1px solid;
+  border-color: var(--face-dark) var(--face-light) var(--face-light) var(--face-dark);
+  background: #ffffff;
+  padding: 8px;
+  overflow: auto;
+}
+
+.chart-name {
+  font-size: 15px;
+  font-weight: bold;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 10px;
+  margin: 10px 0 0;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  word-break: break-word;
+}
+
+.inline {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.inline .narrow {
+  width: 56px;
+}
+
+.field p {
+  margin: 0;
+}
+
 /* ---------- Status bar ---------- */
 .statusbar {
   display: flex;

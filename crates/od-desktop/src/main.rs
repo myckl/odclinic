@@ -14,7 +14,7 @@ use od_core::{is_waitlist, pattern_for_length};
 use od_db::{Backend, DemoStore, MySqlStore, SchemaMode, Store};
 use od_domain::{
     Appointment, AppointmentChange, AppointmentChangeAction, AppointmentStatus, FeatureKey,
-    FeatureSettings, Id, Permission, SecurityEvent, Session,
+    FeatureSettings, Gender, Id, Patient, PatientCorrection, Permission, SecurityEvent, Session,
 };
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -417,6 +417,288 @@ fn move_appointment(request: MoveRequest, state: State<'_, AppState>) -> Result<
     Ok(to_dto(&updated, &names))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FamilyAccessDto {
+    can_create: bool,
+    can_edit: bool,
+    can_delete: bool,
+    correction_history: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FamilyRowDto {
+    pat_num: Id,
+    l_name: String,
+    f_name: String,
+    birth_date: String,
+    phone: String,
+    provider: String,
+    pat_status: u8,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PatientDetailDto {
+    pat_num: Id,
+    l_name: String,
+    f_name: String,
+    middle_i: String,
+    title: String,
+    birth_date: String,
+    gender: i8,
+    home_phone: String,
+    wireless_phone: String,
+    email: String,
+    address: String,
+    address2: String,
+    city: String,
+    state: String,
+    zip: String,
+    pat_status: u8,
+    primary_provider_id: String,
+    chart_number: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PatientRequest {
+    pat_num: Id,
+    l_name: String,
+    f_name: String,
+    middle_i: String,
+    title: String,
+    birth_date: String,
+    gender: i8,
+    home_phone: String,
+    wireless_phone: String,
+    email: String,
+    address: String,
+    address2: String,
+    city: String,
+    state: String,
+    zip: String,
+    pat_status: u8,
+    primary_provider_id: String,
+    chart_number: String,
+    reason: String,
+}
+
+fn family_access_for(state: &AppState) -> FamilyAccessDto {
+    let enforce = enforce(state);
+    let user = session();
+    let edit_on = state.features.enabled(FeatureKey::PatientEdit);
+    FamilyAccessDto {
+        can_create: edit_on && od_core::auth::can(Permission::PATIENT_CREATE, &user, enforce),
+        can_edit: edit_on && od_core::auth::can(Permission::PATIENT_EDIT, &user, enforce),
+        can_delete: state.features.enabled(FeatureKey::PatientDelete)
+            && od_core::auth::can(Permission::PATIENT_EDIT, &user, enforce),
+        correction_history: state.features.enabled(FeatureKey::PatientCorrectionHistory),
+    }
+}
+
+fn provider_abbreviations(state: &AppState) -> Result<HashMap<Id, String>, String> {
+    Ok(state
+        .store
+        .list_providers()?
+        .into_iter()
+        .map(|p| (p.provider_num, p.abbreviation))
+        .collect())
+}
+
+fn format_birth(p: &Patient) -> String {
+    p.birth_date
+        .map(|d| d.format("%Y-%m-%d").to_string())
+        .unwrap_or_default()
+}
+
+fn patient_detail(p: &Patient) -> PatientDetailDto {
+    PatientDetailDto {
+        pat_num: p.pat_num,
+        l_name: p.l_name.clone(),
+        f_name: p.f_name.clone(),
+        middle_i: p.middle_i.clone(),
+        title: p.title.clone(),
+        birth_date: format_birth(p),
+        gender: p.gender.as_od(),
+        home_phone: p.home_phone.clone(),
+        wireless_phone: p.wireless_phone.clone(),
+        email: p.email.clone(),
+        address: p.address.clone(),
+        address2: p.address2.clone(),
+        city: p.city.clone(),
+        state: p.state.clone(),
+        zip: p.zip.clone(),
+        pat_status: p.pat_status,
+        primary_provider_id: p.primary_provider_num.to_string(),
+        chart_number: p.chart_number.clone(),
+    }
+}
+
+#[tauri::command]
+fn family_access(state: State<'_, AppState>) -> FamilyAccessDto {
+    family_access_for(&state)
+}
+
+#[tauri::command]
+fn list_family(query: String, state: State<'_, AppState>) -> Result<Vec<FamilyRowDto>, String> {
+    let providers = provider_abbreviations(&state)?;
+    Ok(state
+        .store
+        .find_patients(query.trim())?
+        .iter()
+        .map(|p| FamilyRowDto {
+            pat_num: p.pat_num,
+            l_name: p.l_name.clone(),
+            f_name: p.f_name.clone(),
+            birth_date: format_birth(p),
+            phone: p.home_phone.clone(),
+            provider: providers.get(&p.primary_provider_num).cloned().unwrap_or_default(),
+            pat_status: p.pat_status,
+        })
+        .collect())
+}
+
+#[tauri::command]
+fn get_patient(pat_num: Id, state: State<'_, AppState>) -> Result<PatientDetailDto, String> {
+    let patient = state
+        .store
+        .get_patient(pat_num)?
+        .ok_or_else(|| format!("Patient #{pat_num} does not exist"))?;
+    Ok(patient_detail(&patient))
+}
+
+/// Create a chart (pat_num 0) or correct an existing one. Fields the form does
+/// not show, such as SSN, Medicaid ID and billing type, are kept from the
+/// stored row. Existing charts keep a before-snapshot first, like the egui form.
+#[tauri::command]
+fn save_patient(request: PatientRequest, state: State<'_, AppState>) -> Result<PatientDetailDto, String> {
+    let is_existing = request.pat_num != 0;
+    let access = family_access_for(&state);
+    if (is_existing && !access.can_edit) || (!is_existing && !access.can_create) {
+        return Err("Editing patients is turned off or not permitted for this user.".into());
+    }
+    if request.l_name.trim().is_empty() {
+        return Err("Last name is required.".into());
+    }
+    let birth_date = if request.birth_date.trim().is_empty() {
+        None
+    } else {
+        Some(
+            NaiveDate::parse_from_str(request.birth_date.trim(), "%Y-%m-%d")
+                .map_err(|e| format!("Invalid birth date: {e}. Use YYYY-MM-DD."))?,
+        )
+    };
+    let provider_num: Id = if request.primary_provider_id.trim().is_empty() {
+        0
+    } else {
+        request
+            .primary_provider_id
+            .parse()
+            .map_err(|_| format!("Unknown provider '{}'", request.primary_provider_id))?
+    };
+
+    let before = if is_existing {
+        Some(
+            state
+                .store
+                .get_patient(request.pat_num)?
+                .ok_or_else(|| format!("Patient #{} does not exist", request.pat_num))?,
+        )
+    } else {
+        None
+    };
+    if request.pat_status == 4 && before.as_ref().is_none_or(|b| b.pat_status != 4) {
+        return Err("Deleted is set by Delete patient, not by editing.".into());
+    }
+    if !matches!(request.pat_status, 0 | 1 | 2 | 3 | 4 | 5 | 6) {
+        return Err(format!("Unknown patient status {}", request.pat_status));
+    }
+
+    let mut patient = before.clone().unwrap_or_default();
+    patient.pat_num = request.pat_num;
+    patient.l_name = request.l_name.trim().to_string();
+    patient.f_name = request.f_name.trim().to_string();
+    patient.middle_i = request.middle_i.trim().to_string();
+    patient.title = request.title.trim().to_string();
+    patient.birth_date = birth_date;
+    patient.gender = Gender::from_od(request.gender);
+    patient.home_phone = request.home_phone.trim().to_string();
+    patient.wireless_phone = request.wireless_phone.trim().to_string();
+    patient.email = request.email.trim().to_string();
+    patient.address = request.address.trim().to_string();
+    patient.address2 = request.address2.trim().to_string();
+    patient.city = request.city.trim().to_string();
+    patient.state = request.state.trim().to_string();
+    patient.zip = request.zip.trim().to_string();
+    patient.pat_status = request.pat_status;
+    patient.primary_provider_num = provider_num;
+    patient.chart_number = request.chart_number.trim().to_string();
+
+    if let (Some(before), true) = (&before, access.correction_history) {
+        let mut correction = PatientCorrection {
+            pat_num: request.pat_num,
+            reason: request.reason.trim().to_string(),
+            before: before.clone(),
+            ..Default::default()
+        };
+        correction.user_num = session().user_num;
+        state.store.append_patient_correction(&correction)?;
+    }
+
+    let saved_num = state.store.upsert_patient(&patient)?;
+
+    if state.features.enabled(FeatureKey::AuditPatientChanges) {
+        let (permission, text) = match &before {
+            Some(before) => (
+                Permission::PATIENT_EDIT,
+                od_core::patient_change_note(before, &patient),
+            ),
+            None => (Permission::PATIENT_CREATE, format!("Patient {saved_num} created")),
+        };
+        state.store.append_security_log(&SecurityEvent {
+            security_log_num: 0,
+            perm_type: permission,
+            user_num: session().user_num,
+            log_datetime: Local::now().naive_local(),
+            log_text: text,
+            pat_num: saved_num,
+        })?;
+    }
+
+    let saved = state
+        .store
+        .get_patient(saved_num)?
+        .ok_or("The saved patient could not be read back")?;
+    Ok(patient_detail(&saved))
+}
+
+/// Soft delete, the same as OD: the chart stays with PatStatus = 4 so history
+/// still resolves. Requires both the delete toggle and Patient Edit permission.
+#[tauri::command]
+fn delete_patient(pat_num: Id, state: State<'_, AppState>) -> Result<(), String> {
+    if !family_access_for(&state).can_delete {
+        return Err("Deleting patients is turned off or not permitted for this user.".into());
+    }
+    let patient = state
+        .store
+        .get_patient(pat_num)?
+        .ok_or_else(|| format!("Patient #{pat_num} does not exist"))?;
+    state.store.delete_patient(pat_num)?;
+    if state.features.enabled(FeatureKey::AuditPatientChanges) {
+        state.store.append_security_log(&SecurityEvent {
+            security_log_num: 0,
+            perm_type: Permission::PATIENT_EDIT,
+            user_num: session().user_num,
+            log_datetime: Local::now().naive_local(),
+            log_text: format!("Patient {pat_num} deleted ({})", patient.display_name()),
+            pat_num,
+        })?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -581,7 +863,12 @@ fn main() {
             create_appointment,
             list_waitlist,
             schedule_waitlist,
-            remove_waitlist
+            remove_waitlist,
+            family_access,
+            list_family,
+            get_patient,
+            save_patient,
+            delete_patient
         ])
         .run(tauri::generate_context!())
         .expect("error while running the odclinic desktop bridge");

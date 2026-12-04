@@ -244,6 +244,123 @@ export async function removeWaitlist(aptNum: number): Promise<void> {
   throw new Error("Removing pin-board cards needs the desktop app.");
 }
 
+export type FamilyAccess = {
+  canCreate: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  correctionHistory: boolean;
+};
+
+export type FamilyRow = {
+  patNum: number;
+  lName: string;
+  fName: string;
+  birthDate: string;
+  phone: string;
+  provider: string;
+  patStatus: number;
+};
+
+export type PatientDetail = {
+  patNum: number;
+  lName: string;
+  fName: string;
+  middleI: string;
+  title: string;
+  birthDate: string;
+  gender: number;
+  homePhone: string;
+  wirelessPhone: string;
+  email: string;
+  address: string;
+  address2: string;
+  city: string;
+  state: string;
+  zip: string;
+  patStatus: number;
+  primaryProviderId: string;
+  chartNumber: string;
+};
+
+export type PatientInput = PatientDetail & { reason: string };
+
+const demoFamilyAccess: FamilyAccess = {
+  canCreate: true,
+  canEdit: true,
+  canDelete: true,
+  correctionHistory: true,
+};
+
+export async function getFamilyAccess(): Promise<FamilyAccess> {
+  if (inTauri()) {
+    return call<FamilyAccess>("family_access");
+  }
+  return demoFamilyAccess;
+}
+
+export async function listFamily(query: string): Promise<FamilyRow[]> {
+  if (inTauri()) {
+    return call<FamilyRow[]>("list_family", { query });
+  }
+  const q = query.trim().toLowerCase();
+  return demoPatients
+    .filter((p) => !q || p.name.toLowerCase().includes(q) || p.phone.includes(q))
+    .map((p) => {
+      const [lName, fName = ""] = p.name.split(", ");
+      return {
+        patNum: p.patNum,
+        lName,
+        fName,
+        birthDate: p.birthDate,
+        phone: p.phone,
+        provider: "DOC1",
+        patStatus: 0,
+      };
+    });
+}
+
+export async function getPatient(patNum: number): Promise<PatientDetail> {
+  if (inTauri()) {
+    return call<PatientDetail>("get_patient", { patNum });
+  }
+  const [lName, fName = ""] = (demoPatients.find((p) => p.patNum === patNum)?.name ?? ", ").split(", ");
+  return {
+    patNum,
+    lName,
+    fName,
+    middleI: "",
+    title: "",
+    birthDate: demoPatients.find((p) => p.patNum === patNum)?.birthDate ?? "",
+    gender: 2,
+    homePhone: demoPatients.find((p) => p.patNum === patNum)?.phone ?? "",
+    wirelessPhone: "",
+    email: "",
+    address: "",
+    address2: "",
+    city: "",
+    state: "",
+    zip: "",
+    patStatus: 0,
+    primaryProviderId: "1",
+    chartNumber: "",
+  };
+}
+
+export async function savePatient(input: PatientInput): Promise<PatientDetail> {
+  if (inTauri()) {
+    return call<PatientDetail>("save_patient", { request: input });
+  }
+  throw new Error("Saving patients needs the desktop app. The browser preview is read-only.");
+}
+
+export async function deletePatient(patNum: number): Promise<void> {
+  if (inTauri()) {
+    await call<void>("delete_patient", { patNum });
+    return;
+  }
+  throw new Error("Deleting patients needs the desktop app.");
+}
+
 export function toDateKey(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

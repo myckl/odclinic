@@ -6,6 +6,7 @@ import { NewAppointmentDialog } from "./components/NewAppointmentDialog";
 import type { Prefill } from "./components/NewAppointmentDialog";
 import { PatientSearchDialog } from "./components/PatientSearchDialog";
 import { PinBoard } from "./components/PinBoard";
+import { FamilyView } from "./components/FamilyView";
 import { getAppInfo, listAppointments, listOperatories, listProviders, moveAppointment, toDateKey } from "./api";
 import type { AppInfo, Provider } from "./api";
 import { demoOperatories } from "./data/demo";
@@ -26,6 +27,8 @@ export default function App() {
   const [newPrefill, setNewPrefill] = useState<Prefill | null>(null);
   const [patientSearchOpen, setPatientSearchOpen] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<{ patNum: number; name: string } | null>(null);
+  const [familySelected, setFamilySelected] = useState<number | null>(null);
+  const [familyEditor, setFamilyEditor] = useState<"new" | "edit" | null>(null);
 
   useEffect(() => {
     getAppInfo().then(setInfo).catch((err) => setMessage(String(err)));
@@ -85,13 +88,27 @@ export default function App() {
   const actions = {
     refresh: () => setReloadToken((n) => n + 1),
     findPatient: () => setPatientSearchOpen(true),
-    newPatient: () => setMessage("New patient is available once the Family module is connected."),
+    newPatient: () => {
+      setModule("Family");
+      setFamilyEditor("new");
+    },
+    editPatient: () => {
+      if (familySelected === null) {
+        setModule("Family");
+        setMessage("Select a chart in Family, then choose Edit patient.");
+        return;
+      }
+      setModule("Family");
+      setFamilyEditor("edit");
+    },
     newAppointment: () => openNew(selectedDate),
     goToday: () => setSelectedDate(new Date()),
     setView: () => setMessage("Day view is the only schedule view in this build."),
     openModule: (name: string) => {
       setModule(name);
-      setMessage(name === "Appointments" ? null : `${name} is not connected yet in this build.`);
+      setMessage(
+        name === "Appointments" || name === "Family" ? null : `${name} is not connected yet in this build.`,
+      );
     },
     about: () => setMessage("odclinic web client · Open Dental 24.3 workflow port"),
   };
@@ -160,6 +177,16 @@ export default function App() {
                 }
               />
             </>
+          ) : module === "Family" ? (
+            <FamilyView
+              selected={familySelected}
+              onSelect={setFamilySelected}
+              editor={familyEditor}
+              onEditor={setFamilyEditor}
+              providers={providers}
+              onChanged={() => setReloadToken((n) => n + 1)}
+              onMessage={setMessage}
+            />
           ) : (
             <div className="placeholder">
               <h2>{module}</h2>

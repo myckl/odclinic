@@ -6,6 +6,7 @@ export type MenuActions = {
   refresh: () => void;
   findPatient: () => void;
   newPatient: () => void;
+  editPatient: () => void;
   newAppointment: () => void;
   goToday: () => void;
   setView: (view: "Day" | "Week") => void;
@@ -40,7 +41,7 @@ export function MenuBar({ actions }: { actions: MenuActions }) {
       label: "Family",
       items: [
         { label: "Patient list", action: () => actions.openModule("Family") },
-        { label: "Edit patient…", disabled: true },
+        { label: "Edit patient…", action: actions.editPatient },
         { label: "Patient registry…", disabled: true },
       ],
     },
