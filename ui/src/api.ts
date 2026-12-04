@@ -196,6 +196,54 @@ export async function createAppointment(input: NewAppointment): Promise<Appointm
   return created;
 }
 
+export type WaitlistCard = {
+  aptNum: number;
+  patNum: number;
+  patient: string;
+  lengthMin: number;
+  operatoryId: string;
+  status: string;
+  notes: string;
+};
+
+export async function listWaitlist(): Promise<WaitlistCard[]> {
+  if (inTauri()) {
+    const rows = await call<RawAppointment[]>("list_waitlist");
+    return rows.map((raw) => ({
+      aptNum: raw.aptNum,
+      patNum: raw.patNum,
+      patient: raw.patient,
+      lengthMin: raw.lengthMin,
+      operatoryId: raw.operatoryId,
+      status: raw.status,
+      notes: raw.notes,
+    }));
+  }
+  return [];
+}
+
+export async function scheduleWaitlist(input: {
+  aptNum: number;
+  date: string;
+  startMin: number;
+  operatoryId: string;
+  providerId: string;
+}): Promise<Appointment> {
+  if (inTauri()) {
+    const raw = await call<RawAppointment>("schedule_waitlist", { request: input });
+    return fromRaw(raw);
+  }
+  throw new Error("Scheduling from the pin board needs the desktop app.");
+}
+
+export async function removeWaitlist(aptNum: number): Promise<void> {
+  if (inTauri()) {
+    await call<void>("remove_waitlist", { aptNum });
+    return;
+  }
+  throw new Error("Removing pin-board cards needs the desktop app.");
+}
+
 export function toDateKey(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

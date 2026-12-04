@@ -4,6 +4,8 @@ import { MiniCalendar } from "./components/MiniCalendar";
 import { AppointmentGrid } from "./components/AppointmentGrid";
 import { NewAppointmentDialog } from "./components/NewAppointmentDialog";
 import type { Prefill } from "./components/NewAppointmentDialog";
+import { PatientSearchDialog } from "./components/PatientSearchDialog";
+import { PinBoard } from "./components/PinBoard";
 import { getAppInfo, listAppointments, listOperatories, listProviders, moveAppointment, toDateKey } from "./api";
 import type { AppInfo, Provider } from "./api";
 import { demoOperatories } from "./data/demo";
@@ -22,6 +24,8 @@ export default function App() {
   const [reloadToken, setReloadToken] = useState(0);
   const [providers, setProviders] = useState<Provider[]>([]);
   const [newPrefill, setNewPrefill] = useState<Prefill | null>(null);
+  const [patientSearchOpen, setPatientSearchOpen] = useState(false);
+  const [selectedPatient, setSelectedPatient] = useState<{ patNum: number; name: string } | null>(null);
 
   useEffect(() => {
     getAppInfo().then(setInfo).catch((err) => setMessage(String(err)));
@@ -80,7 +84,7 @@ export default function App() {
 
   const actions = {
     refresh: () => setReloadToken((n) => n + 1),
-    findPatient: () => setMessage("Patient search is the next bridge step."),
+    findPatient: () => setPatientSearchOpen(true),
     newPatient: () => setMessage("New patient is available once the Family module is connected."),
     newAppointment: () => openNew(selectedDate),
     goToday: () => setSelectedDate(new Date()),
@@ -112,10 +116,7 @@ export default function App() {
         <aside className="sidebar">
           <MiniCalendar selected={selectedDate} onSelect={setSelectedDate} markedDays={marked} />
 
-          <div className="panel">
-            <div className="panel-title">Pin board</div>
-            <div className="panel-body muted">No patients pinned. Drop an appointment here to unschedule it.</div>
-          </div>
+          <PinBoard operatories={operatories} providers={providers} onChanged={() => setReloadToken((n) => n + 1)} />
         </aside>
 
         <main className="main">
@@ -168,6 +169,17 @@ export default function App() {
         </main>
       </div>
 
+      {patientSearchOpen && (
+        <PatientSearchDialog
+          onClose={() => setPatientSearchOpen(false)}
+          onSelect={(patient) => {
+            setSelectedPatient({ patNum: patient.patNum, name: patient.name });
+            setPatientSearchOpen(false);
+            setMessage(`Selected ${patient.name} (#${patient.patNum})`);
+          }}
+        />
+      )}
+
       {newPrefill && (
         <NewAppointmentDialog
           prefill={newPrefill}
@@ -205,7 +217,7 @@ export default function App() {
       )}
 
       <div className="statusbar">
-        <span>{message ?? "Ready"}</span>
+        <span>{message ?? (selectedPatient ? `Patient: ${selectedPatient.name} (#${selectedPatient.patNum})` : "Ready")}</span>
         <span>
           {info ? `${info.dbLabel} · ${info.userName}` : "Starting…"} · {toDateKey(selectedDate)}
         </span>

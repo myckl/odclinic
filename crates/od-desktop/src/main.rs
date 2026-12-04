@@ -85,6 +85,16 @@ struct MoveRequest {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct ScheduleWaitlistRequest {
+    apt_num: Id,
+    date: String,
+    start_min: u32,
+    operatory_id: String,
+    provider_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct CreateRequest {
     pat_num: Id,
     start: String,
@@ -234,6 +244,117 @@ fn search_patients(query: String, state: State<'_, AppState>) -> Result<Vec<Pati
             birth_date: p.birth_date.map(|d| d.format("%Y-%m-%d").to_string()).unwrap_or_default(),
         })
         .collect())
+}
+
+#[tauri::command]
+fn list_waitlist(state: State<'_, AppState>) -> Result<Vec<AppointmentDto>, String> {
+    let names = patient_names(&state)?;
+    Ok(state
+        .store
+        .list_waitlist_appointments()?
+        .iter()
+        .map(|apt| to_dto(apt, &names))
+        .collect())
+}
+
+#[tauri::command]
+fn schedule_waitlist(
+    request: ScheduleWaitlistRequest,
+    state: State<'_, AppState>,
+) -> Result<AppointmentDto, String> {
+    if !(state.features.enabled(FeatureKey::AppointmentCreate)
+        && od_core::auth::can(Permission::APPOINTMENT_EDIT, &session(), enforce(&state)))
+    {
+        return Err("Scheduling from the pin board is turned off or not permitted.".into());
+    }
+    let day = NaiveDate::parse_from_str(&request.date, "%Y-%m-%d")
+        .map_err(|_| format!("Date must look like 2026-12-03, got '{}'", request.date))?;
+    let start = day
+        .and_hms_opt((request.start_min / 60) as u32, (request.start_min % 60) as u32, 0)
+        .ok_or("Invalid start time")?;
+    let operatory_num: Id = request
+        .operatory_id
+        .parse()
+        .map_err(|_| format!("Unknown operatory '{}'", request.operatory_id))?;
+    let provider_num: Id = request
+        .provider_id
+        .parse()
+        .map_err(|_| format!("Unknown provider '{}'", request.provider_id))?;
+
+    let before = state
+        .store
+        .get_appointment(request.apt_num)?
+        .ok_or_else(|| format!("Appointment {} no longer exists", request.apt_num))?;
+    if !is_waitlist(&before) {
+        return Err("That appointment is already scheduled.".into());
+    }
+
+    let mut updated = before.clone();
+    updated.apt_status = AppointmentStatus::Scheduled;
+    updated.apt_datetime = start;
+    updated.operatory_num = operatory_num;
+    updated.provider_num = provider_num;
+    updated.pattern = pattern_for_length(updated.apt_length);
+
+    if state.features.enabled(FeatureKey::AppointmentHistory) {
+        let mut change = AppointmentChange::from_snapshot(&before, AppointmentChangeAction::Changed);
+        change.user_num = session().user_num;
+        state.store.append_appointment_change(&change)?;
+    }
+    state.store.upsert_appointment(&updated)?;
+
+    if state.features.enabled(FeatureKey::AuditAppointmentChanges) {
+        let event = SecurityEvent {
+            security_log_num: 0,
+            perm_type: Permission::APPOINTMENT_EDIT,
+            user_num: session().user_num,
+            log_datetime: Local::now().naive_local(),
+            log_text: format!(
+                "Appointment {} scheduled from the pin board at {}",
+                updated.apt_num,
+                updated.apt_datetime.format(DATE_TIME)
+            ),
+            pat_num: updated.pat_num,
+        };
+        state.store.append_security_log(&event)?;
+    }
+
+    let names = patient_names(&state)?;
+    Ok(to_dto(&updated, &names))
+}
+
+#[tauri::command]
+fn remove_waitlist(apt_num: Id, state: State<'_, AppState>) -> Result<(), String> {
+    if !(state.features.enabled(FeatureKey::AppointmentDelete)
+        && od_core::auth::can(Permission::APPOINTMENT_DELETE, &session(), enforce(&state)))
+    {
+        return Err("Removing pin-board cards is turned off or not permitted.".into());
+    }
+    let apt = state
+        .store
+        .get_appointment(apt_num)?
+        .ok_or_else(|| format!("Appointment {apt_num} no longer exists"))?;
+    if !is_waitlist(&apt) {
+        return Err("That appointment is already scheduled.".into());
+    }
+    if state.features.enabled(FeatureKey::AppointmentHistory) {
+        let mut change = AppointmentChange::from_snapshot(&apt, AppointmentChangeAction::Deleted);
+        change.user_num = session().user_num;
+        state.store.append_appointment_change(&change)?;
+    }
+    state.store.delete_appointment(apt_num)?;
+    if state.features.enabled(FeatureKey::AuditAppointmentChanges) {
+        let event = SecurityEvent {
+            security_log_num: 0,
+            perm_type: Permission::APPOINTMENT_DELETE,
+            user_num: session().user_num,
+            log_datetime: Local::now().naive_local(),
+            log_text: format!("Appointment {apt_num} removed from the pin board"),
+            pat_num: apt.pat_num,
+        };
+        state.store.append_security_log(&event)?;
+    }
+    Ok(())
 }
 
 /// Move and/or resize an appointment. The web grid sends the full target
@@ -457,7 +578,10 @@ fn main() {
             search_patients,
             move_appointment,
             list_providers,
-            create_appointment
+            create_appointment,
+            list_waitlist,
+            schedule_waitlist,
+            remove_waitlist
         ])
         .run(tauri::generate_context!())
         .expect("error while running the odclinic desktop bridge");
